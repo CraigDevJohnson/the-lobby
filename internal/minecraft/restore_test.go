@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -173,6 +174,50 @@ func TestARestoreNeverAnswersWithTheWorldsStatus(t *testing.T) {
 	}
 }
 
+func TestAReleaseIsOnlyTheAnswerThatNamesTheCopy(t *testing.T) {
+	const (
+		released    = `{"world":"creative","released":"keep/20261213T110000Z.tar.gz"}`
+		unavailable = `{"code":"tool_unavailable","message":"the Minecraft server's status can't be checked right now"}`
+	)
+	for _, c := range []struct {
+		status     int
+		answer     string
+		wantStatus int
+		want       string
+	}{
+		{http.StatusOK, released, http.StatusOK, released},
+		{http.StatusOK, `{"bucket":"backups.example.net",` + released[1:], http.StatusOK, released},
+		{http.StatusNotFound, `{"code":"archive_not_found","key":"instances/creative"}`, http.StatusNotFound, `{"code":"archive_not_found"}`},
+		{http.StatusConflict, `{"code":"unknown_world"}`, http.StatusConflict, `{"code":"unknown_world"}`},
+		{http.StatusConflict, `{"code":"no_newer_archive"}`, http.StatusConflict, `{"code":"no_newer_archive"}`},
+		{http.StatusConflict, `{"code":"restore_in_progress"}`, http.StatusConflict, `{"code":"restore_in_progress"}`},
+		{http.StatusOK, strings.Replace(released, "20261213", "20261214", 1), http.StatusServiceUnavailable, unavailable},
+		{http.StatusOK, strings.Replace(released, "keep/", "", 1), http.StatusServiceUnavailable, unavailable},
+		{http.StatusOK, strings.Replace(released, "creative", "survival", 1), http.StatusServiceUnavailable, unavailable},
+		{http.StatusOK, `{"released":"keep/20261213T110000Z.tar.gz"}`, http.StatusServiceUnavailable, unavailable},
+		{http.StatusOK, `{"world":"creative","released":true}`, http.StatusServiceUnavailable, unavailable},
+		{http.StatusOK, `{"code":"no_newer_archive"}`, http.StatusServiceUnavailable, unavailable},
+		{http.StatusOK, `null`, http.StatusServiceUnavailable, unavailable},
+		{http.StatusOK, released[:30], http.StatusServiceUnavailable, unavailable},
+		{http.StatusAccepted, released, http.StatusServiceUnavailable, unavailable},
+		{http.StatusConflict, `{"code":"not_stopped"}`, http.StatusServiceUnavailable, unavailable},
+		{http.StatusConflict, `{"code":"archive_not_found"}`, http.StatusServiceUnavailable, unavailable},
+		{http.StatusNotFound, "404 page not found\n", http.StatusServiceUnavailable, unavailable},
+		{http.StatusBadRequest, `{"code":"bad_request"}`, http.StatusServiceUnavailable, unavailable},
+		{http.StatusBadGateway, `{"code":"release_unconfirmed"}`, http.StatusServiceUnavailable, unavailable},
+		{http.StatusBadGateway, `{"code":"archives_unconfirmed"}`, http.StatusServiceUnavailable, unavailable},
+	} {
+		site, calls := modsSite(t, []string{AdminGrant}, answers(c.status, c.answer))
+		res, body := adminCall(t, site.URL, releaseRoute)
+		if res.StatusCode != c.wantStatus || strings.TrimSpace(body) != c.want || res.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%d %s: got %d %s, want %d %s", c.status, c.answer, res.StatusCode, body, c.wantStatus, c.want)
+		}
+		if want := (modsCall{releaseRoute.method, releaseRoute.backendPath, "", releaseRoute.backendBody}); len(*calls) != 1 || (*calls)[0] != want {
+			t.Errorf("backend saw %+v, want %+v", *calls, want)
+		}
+	}
+}
+
 func TestRestoreWithoutABackendSaysSo(t *testing.T) {
 	tool := &Tool{
 		Check: func(http.ResponseWriter, *http.Request, ...string) (Access, string, error) {
@@ -184,7 +229,7 @@ func TestRestoreWithoutABackendSaysSo(t *testing.T) {
 	tool.Routes(r)
 	site := httptest.NewServer(r)
 	t.Cleanup(site.Close)
-	for _, route := range restoreRoutes {
+	for _, route := range append(slices.Clone(restoreRoutes), releaseRoute) {
 		if res, body := adminCall(t, site.URL, route); res.StatusCode != http.StatusServiceUnavailable || code(t, body) != "not_configured" {
 			t.Errorf("%s: %d %s", route.method, res.StatusCode, body)
 		}

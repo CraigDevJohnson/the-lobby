@@ -11,17 +11,19 @@ import (
 )
 
 // Minecraft Admin's other routes: the players on the allowlist, each
-// world's archives and restoring one, and each world's operators. All need
-// minecraft-admin, name no Member to the backend, and send it only bodies
-// the site builds itself from checked values. The site logs no player name.
+// world's archives, restoring one and releasing a kept one, and each world's
+// operators. All need minecraft-admin, name no Member to the backend, and
+// send it only bodies the site builds itself from checked values. The site
+// logs no player name.
 //
-//	GET  /api/minecraft/admin/players    -> GET  /server/allowlist
-//	POST /api/minecraft/admin/players    -> POST /server/allowlist
-//	GET  /api/minecraft/admin/archives   -> GET  /server/archives?world=<id>
-//	GET  /api/minecraft/admin/restore    -> GET  /server/restore?world=<id>[&check=1]
-//	POST /api/minecraft/admin/restore    -> POST /server/restore
-//	GET  /api/minecraft/admin/operators  -> GET  /server/operators
-//	POST /api/minecraft/admin/operators  -> POST /server/operators
+//	GET  /api/minecraft/admin/players           -> GET  /server/allowlist
+//	POST /api/minecraft/admin/players           -> POST /server/allowlist
+//	GET  /api/minecraft/admin/archives          -> GET  /server/archives?world=<id>
+//	POST /api/minecraft/admin/archives/release  -> POST /server/archives/release
+//	GET  /api/minecraft/admin/restore           -> GET  /server/restore?world=<id>[&check=1]
+//	POST /api/minecraft/admin/restore           -> POST /server/restore
+//	GET  /api/minecraft/admin/operators         -> GET  /server/operators
+//	POST /api/minecraft/admin/operators         -> POST /server/operators
 
 // The two routes whose changes can be slow, which the site gives longer to
 // answer.

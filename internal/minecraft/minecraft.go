@@ -115,6 +115,7 @@ func (t *Tool) Routes(r chi.Router) {
 	r.Get(PlayersPath, t.players)
 	r.Post(PlayersPath, t.changePlayer)
 	r.Get("/api/minecraft/admin/archives", t.archives)
+	r.Post("/api/minecraft/admin/archives/release", t.release)
 	r.Get("/api/minecraft/admin/restore", t.lastRestore)
 	r.Post("/api/minecraft/admin/restore", t.restore)
 	r.Get(OperatorsPath, t.operators)
