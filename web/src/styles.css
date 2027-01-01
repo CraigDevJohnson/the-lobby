@@ -6339,15 +6339,23 @@ label.soccer-game {
   }
 
   /* Invite a Member is in view beside the list, so the link past the list
-     is out of sight until the keyboard or assistive technology reaches it. */
-  .la-jump:not(:focus-within) {
+     is out of sight until the keyboard or assistive technology reaches it.
+     It sits in the card's empty corner beside the title, out of the flow and
+     the same size seen or unseen, so nothing moves when it shows. */
+  .la-members {
+    position: relative;
+  }
+
+  .la-members .la-jump {
     position: absolute;
-    width: 1px;
-    height: 1px;
+    top: calc(var(--mcx-pad) - 0.75rem);
+    inset-inline-end: var(--mcx-pad);
     margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  }
+
+  .la-members .la-jump:not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
@@ -6396,9 +6404,9 @@ label.soccer-game {
   gap: 0.5rem 0.75rem;
 }
 
-/* While the row asks, its actions keep their room, so nothing under them
-   moves. Hidden, they are out of the keyboard's and assistive technology's
-   reach too. */
+/* While the row asks, its actions keep their room beside the address, so
+   nothing under them moves. Hidden, they are out of the keyboard's and
+   assistive technology's reach too. */
 .la-acts[data-asking] {
   visibility: hidden;
 }
@@ -6787,6 +6795,13 @@ label.soccer-game {
 
   .la-acts {
     justify-content: flex-start;
+  }
+
+  /* In one column the unseen actions would leave a gap over the boxes and
+     push the question's answers down the window, so here they give up their
+     room. */
+  .la-acts[data-asking] {
+    display: none;
   }
 }
 

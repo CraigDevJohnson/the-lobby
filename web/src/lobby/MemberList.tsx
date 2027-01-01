@@ -203,8 +203,9 @@ export function Members({
                   </p>
                 </div>
 
-                {/* While the row asks, its actions keep their room, unseen and
-                    out of reach, so nothing under them moves. */}
+                {/* While the row asks, its actions are unseen and out of
+                    reach. Beside the address they keep their room, so nothing
+                    under them moves. */}
                 {(canSignOut || canRemove) && (
                   <div className="la-acts" data-asking={question ? true : undefined}>
                     {canSignOut && (
