@@ -16,7 +16,6 @@ import {
   comesAlong,
   doubtNote,
   emailInvite,
-  listFailedNote,
   getRoster,
   grantOutcome,
   invitedWithoutPlayer,
@@ -56,6 +55,7 @@ import { choicesOf, FOUNDRY, mayWrite } from "./recap";
 import { RecapCard } from "./RecapCard";
 import { SiteCard } from "./SiteCard";
 import { useHeld } from "./useHeld";
+import { failed, READ_AGAIN, STALE, stillWords, troubled, troubleOf, troubleWords, type View } from "./view";
 import { Identity } from "../Identity";
 import { OWNER, type Form, type Group } from "../recapGroup/group";
 import { useGroup } from "../recapGroup/useGroup";
@@ -74,16 +74,10 @@ import { useGroup } from "../recapGroup/useGroup";
 // The Foundry recap card names the group that reads the recap and its writer
 // (#402). Taking Foundry from the writer, or removing them, takes down the
 // card they published, so their row says so and asks first.
-
-type View =
-  | { kind: "checking" }
-  | { kind: "signed-out" }
-  | { kind: "denied" }
-  | { kind: "access-failed" | "unavailable"; retrying: boolean; retried?: boolean }
-  | { kind: "roster"; roster: Roster };
-
-const STILL_NO_ACCESS = "Checked just now. We still couldn’t check your access.";
-const STILL_UNAVAILABLE = "Checked just now. We still can’t load the Members.";
+//
+// A read of the Members that fails before any list takes the page, with the
+// Site card under it. One that fails over a list keeps the list under a
+// notice with Retry, and holds every change until a read works (#509).
 
 // What a newer list must still offer in a row for its question to stay.
 const STANDS: Record<Asking["kind"], (r: Roster, email: string) => boolean> = {
@@ -114,13 +108,13 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // what has been typed. Opening one closes any other.
   const [asking, askingNow, setAsking] = useHeld<Asking | null>(null);
   // A change the page couldn't confirm and couldn't read the list after
-  // (staysInDoubt). The problem panels name it, reads that fail keep it,
-  // and the next list shown says what it was.
+  // (staysInDoubt). The problem panel and the notice over a list name it,
+  // reads that fail keep it, and the next list shown says what it was.
   const [doubt, doubted, hold] = useHeld<Pending | null>(null);
   // Today, as of the newest list, so "last here" is said against the
   // reader's own calendar; nothing reads it before the first list.
   const [now, setNow] = useState(() => new Date(0));
-  // Said aloud only: a Retry that came back with the same problem.
+  // Said aloud only: what a Retry found, when nothing else says it.
   const [rechecked, setRechecked] = useState("");
   // The newest read or change, whose answer is the only one shown.
   const latest = useRef(0);
@@ -217,9 +211,10 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // (follow), and ends what the last add said once a Member has come or
   // gone. A list after a change in doubt says what it was. The recap's group
   // is read again after each list, so after each change the page makes to the
-  // Members. Signed out or without Lobby Admin, the page says nothing about
-  // the Members, so a change in doubt is dropped, and so is everything said
-  // about them.
+  // Members. A read that failed leaves a list on screen where it is (failed).
+  // Signed out or without Lobby Admin, the page says nothing about the
+  // Members, so a change in doubt is dropped, and so is everything said about
+  // them.
   const show = useCallback(
     (answer: Answer, id: number) => {
       if (id !== latest.current) return false;
@@ -245,8 +240,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
         }
         case "access-failed":
         case "unavailable":
-          // The same problem again keeps what a Retry said about it.
-          setView((v) => ({ kind: answer.kind, retrying: false, retried: v.kind === answer.kind && "retried" in v && v.retried }));
+          setView((v) => failed(v, answer.kind));
           break;
         case "signed-out":
         case "denied":
@@ -298,29 +292,49 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     document.title = "Lobby Admin · The Lobby";
   }, []);
 
+  const trouble = troubleOf(view);
+  // The list on screen may be out of date, so every change waits.
+  const stale = view.kind === "roster" && !!trouble;
+
+  // The notice comes into view from its start as it arrives, unless all of it
+  // already shows, since the Owner may be far down the list, where the
+  // controls only dim. Focus stays where it is.
+  useEffect(() => {
+    const notice = stale && problemTitle.current?.closest(".lobby-problem");
+    if (!notice) return;
+    const { top, bottom } = notice.getBoundingClientRect();
+    if (top < 0 || bottom > window.innerHeight) notice.scrollIntoView({ block: "start" });
+  }, [stale]);
+
   // Retry says so, and keeps focus on it, when nothing changed. Otherwise
-  // show and say move focus to what is there now.
+  // show and say move focus to what is there now. Over a list, where the
+  // notice going is all there is to see, it says that the list was read,
+  // unless the line about a change in doubt does.
   const retry = async () => {
-    if ((view.kind !== "access-failed" && view.kind !== "unavailable") || waiting.current) return;
-    const kind = view.kind;
+    if (!trouble || waiting.current) return;
+    const kind = trouble.kind;
+    const quiet = stale && !doubted.current;
     waiting.current = true;
-    setView({ kind, retrying: true });
+    setView((v) => troubled(v, { kind, retrying: true }));
     setRechecked("");
     const { answer, on } = await load();
     done();
-    if (on && answer.kind === kind) {
-      setView({ kind, retrying: false, retried: true });
-      requestAnimationFrame(() => setRechecked(kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE));
+    if (!on) return;
+    if (answer.kind === kind) {
+      setView((v) => troubled(v, { kind, retrying: false, retried: true }));
+      requestAnimationFrame(() => setRechecked(stillWords(kind)));
+    } else if (answer.kind === "roster" && quiet) {
+      requestAnimationFrame(() => setRechecked(READ_AGAIN));
     }
   };
 
-  // begin makes p the one change on its way, unless one already is. Every
-  // control waits for it, no read starts until it is done, and a read
-  // already on its way is dropped when it answers, so no list replaces the
-  // one the change is about. It ends what the last change said. The
-  // question p answers stays open; any other closes.
+  // begin makes p the one change on its way, unless one already is or the
+  // list may be out of date. Every control waits for it, no read starts until
+  // it is done, and a read already on its way is dropped when it answers, so
+  // no list replaces the one the change is about. It ends what the last
+  // change said. The question p answers stays open; any other closes.
   const begin = (p: Waiting) => {
-    if (waiting.current) return false;
+    if (waiting.current || stale) return false;
     waiting.current = true;
     latest.current++;
     rosterRead.cancel();
@@ -537,8 +551,9 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // The lead says what the page is for, to the Owner and to a Visitor about
   // to sign in; a problem says what's wrong instead.
   const showLead = view.kind === "checking" || view.kind === "roster" || view.kind === "signed-out";
-  // Both problem panels name a change in doubt.
+  // The problem panel and the notice over a list name a change in doubt.
   const unsure = doubt ? doubtNote(doubt) : "";
+  const held = pending ?? (stale ? STALE : null);
 
   return (
     <div className="page lobby-admin">
@@ -597,40 +612,33 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
           </Problem>
         )}
 
-        {(view.kind === "access-failed" || view.kind === "unavailable") && (
-          <Problem
-            titleRef={problemTitle}
-            title={view.kind === "access-failed" ? "We couldn’t check your access." : "We can’t load the Members right now."}
-            detail={
-              view.kind === "access-failed"
-                ? `This doesn’t mean your access has changed.${unsure ? ` ${unsure}` : ""}`
-                : listFailedNote(unsure)
-            }
-          >
+        {trouble && (
+          <Problem titleRef={problemTitle} {...troubleWords(trouble.kind, stale, unsure)}>
             <button
               className="tactile tactile-small"
               type="button"
-              aria-disabled={view.retrying ? true : undefined}
-              data-busy={view.retrying || undefined}
+              aria-disabled={trouble.retrying ? true : undefined}
+              data-busy={trouble.retrying || undefined}
               onClick={() => void retry()}
             >
-              {view.retrying ? "Checking…" : "Retry"}
+              {trouble.retrying ? "Checking…" : "Retry"}
             </button>
-            {view.retried && !view.retrying && (
-              <p className="la-rechecked" aria-hidden="true">{view.kind === "access-failed" ? STILL_NO_ACCESS : STILL_UNAVAILABLE}</p>
+            {trouble.retried && !trouble.retrying && (
+              <p className="la-rechecked" aria-hidden="true">{stillWords(trouble.kind)}</p>
             )}
           </Problem>
         )}
-        {/* The Site card stays under these problems, so the Owner can tell
-            whether the trouble is the site or a Tool. */}
-        {(view.kind === "access-failed" || view.kind === "unavailable") && <SiteCard />}
+        {/* Without a list, the Site card stays under the problem, so the Owner
+            can tell whether the trouble is the site or a Tool. With one, it
+            is in its place beside the list. */}
+        {trouble && !stale && <SiteCard />}
 
         {view.kind === "roster" && (
           <div className="la-board">
             <Members
               roster={view.roster}
               now={now}
-              pending={pending}
+              pending={held}
               asking={asking}
               recap={recap.group ?? null}
               said={said}
@@ -652,7 +660,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
             <div className="la-side">
               <Invite
                 roster={view.roster}
-                pending={pending}
+                pending={held}
                 draft={draft}
                 added={added}
                 allowlist={allowlist}
@@ -670,6 +678,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
                 recap={recap}
                 choices={choicesOf(view.roster)}
                 held={pending !== null}
+                stale={stale}
                 saving={pending?.kind === "recap"}
                 onSave={(form) => void saveGroup(form)}
               />

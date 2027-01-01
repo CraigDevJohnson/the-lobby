@@ -33,11 +33,12 @@ export type Pending =
   // An invite on its way to a Member again.
   | { kind: "invite"; email: string };
 
-// The one thing on its way that every control waits for: a change to the
-// Members, the recap's group being saved, or the recap being read again
-// before a row asks about its writer. That is Remove, or the tick that takes
-// tool.
-export type Waiting = Pending | { kind: "recap" } | { kind: "look"; email: string; tool?: string };
+// The one thing that every control waits for: a change to the Members on its
+// way, the recap's group being saved, or the recap being read again before a
+// row asks about its writer. That is Remove, or the tick that takes tool.
+// stale is a list a failed read left on screen, which holds them until a read
+// works.
+export type Waiting = Pending | { kind: "recap" } | { kind: "look"; email: string; tool?: string } | { kind: "stale" };
 
 // rowsOf names the list's rows, so a line said about one list can tell when
 // a Member has come or gone since. Changes to their Tools don't count.

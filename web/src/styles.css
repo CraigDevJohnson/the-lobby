@@ -6310,6 +6310,11 @@ label.soccer-game {
   gap: 0.75rem;
 }
 
+/* The notice over a list comes into view with room above it. */
+.lobby-admin .lobby-problem {
+  scroll-margin-top: 1rem;
+}
+
 .la-rechecked {
   margin-top: 0.75rem;
   font-weight: 600;
