@@ -16,7 +16,7 @@ import { Robot } from "./Robot";
 const CONTACT = "privacy@craigdevjohnson.com";
 
 // The date of the last change to what the note says.
-const UPDATED = { iso: "2026-12-29", label: "29 December 2026" };
+const UPDATED = { iso: "2026-12-31", label: "31 December 2026" };
 
 type Topic = {
   id: string;
@@ -324,8 +324,8 @@ const TOPICS = [
       <>
         <p>
           The Minecraft page and Foundry pass your email address to the program that runs each game server. When a
-          Member starts or stops a server, that program logs their address so Craig can see who asked. Other Members
-          aren’t shown who it was.
+          Member starts or stops a server, or keeps Foundry on, that program logs their address so Craig can see who
+          asked. Other Members aren’t shown who it was.
         </p>
         <p>
           Minecraft Admin uses Java usernames and Bedrock gamertags to manage who can play. Craig adds your Foundry
@@ -487,8 +487,8 @@ export function Privacy() {
                 app describes itself, and whether it worked. If someone who isn’t a Member gets through Cloudflare’s sign-in, the address they used is logged.
               </p>
               <p>
-                The logs are there to find and fix problems and to show who started or stopped a game server. The site
-                adds no analytics or tracking code to its pages.
+                The logs are there to find and fix problems and to show who started or stopped a game server, or kept
+                Foundry on. The site adds no analytics or tracking code to its pages.
               </p>
               <p>
                 From these logs, The Lobby also counts how often each option of Let’s Plan Soccer is used. It counts

@@ -7,8 +7,7 @@
 //
 // It answers what the controller answers, checked against internal/api/api.go,
 // internal/api/idle.go, internal/api/party.go, internal/status/status.go and
-// docs/status-api.md in the foundry repo at 37e90ef. The site does not call
-// POST /server/keep-on, so the stand-in does not answer it.
+// docs/status-api.md in the foundry repo at 37e90ef.
 // SKILL.md says when to compare again.
 //
 // It holds one invented server, stopped at first. A start or a stop is under
@@ -19,6 +18,9 @@
 // is pending, which it is from a start to the first status check.
 // unresponsive, unknown and a failed stop never happen here. A stopped server
 // has a last run only when the recipe sets one. Only the admin route gives it.
+// A keep-on starts the idle stop's hour again where there is an idle stop to
+// put off. The keep-on control makes it refuse, fail, never answer, or be the
+// route an older controller does not have.
 // The last-run-leak control breaks that rule on purpose: the player route then
 // gives it too, to show that the site takes it out.
 //
@@ -37,10 +39,12 @@ const IDLE_STOP = "/cdn-cgi/stand-in/idle-stop-at/";
 const LAST_RUN = "/cdn-cgi/stand-in/last-run/";
 const LAST_RUN_LEAK = "/cdn-cgi/stand-in/last-run-leak/";
 const PARTY = "/cdn-cgi/stand-in/party/";
+const KEEP_ON = "/cdn-cgi/stand-in/keep-on/";
 const PARTY_WORLD = "test-world";
 const PARTY_AT = "2026-12-26T23:15:04Z";
 const MAX_CONFIRMATION = 1 << 10;
-const now = () => `${new Date().toISOString().slice(0, 19)}Z`;
+const utc = (at) => `${new Date(at).toISOString().slice(0, 19)}Z`;
+const now = () => utc(Date.now());
 
 // Invented parties for verification runs. Every name and world ID is invented
 // and every portrait is drawn in code (lib/jpeg.js).
@@ -126,6 +130,15 @@ let world = "";
 let idleStopAt = "";
 let lastRun = null;
 let lastRunLeaks = false;
+let keepOnMode = "contract";
+
+// How a keep-on answers when the recipe sets it. 0 is no answer at all.
+const KEEP_ON_MODES = {
+  refuse: [409, { code: "not_idle" }],
+  fail: [503, { code: "keep_on_failed" }],
+  silent: [0],
+  missing: [404, { code: "not_found" }],
+};
 
 function status(of = phase) {
   const { state, checks } = PHASES[of];
@@ -147,10 +160,8 @@ function confirmed(body) {
   }
 }
 
-// A status check that names a Member moves a start or a stop on: the first
-// one after a start finds the host running, and the one after it ready.
-function readStatus({ member }, admin = false) {
-  if (member && (phase === "pending" || phase === "draining")) phase = PHASES[phase].next;
+// What a status check sees of the host, without moving anything on.
+function observed(admin) {
   const seen = status();
   if (!users && noWorld && phase === "ready") seen.checks = { ...seen.checks, no_world: true };
   if (world && !noWorld && phase === "ready") seen.checks = { ...seen.checks, world };
@@ -158,8 +169,25 @@ function readStatus({ member }, admin = false) {
   // The idle timer counts only while the host runs and nobody is connected.
   if (admin && phase === "ready" && !users && idleStopAt) seen.idle_stop_at = idleStopAt;
   if (lastRun && phase === "stopped" && (admin || lastRunLeaks)) seen.last_run = lastRun;
+  return seen;
+}
+
+// A status check that names a Member moves a start or a stop on: the first
+// one after a start finds the host running, and the one after it ready.
+function readStatus({ member }, admin = false) {
+  if (member && (phase === "pending" || phase === "draining")) phase = PHASES[phase].next;
+  const seen = observed(admin);
   if (member) phase = PHASES[phase].next || phase;
   return [200, seen];
+}
+
+// Where GET /admin/server would give an idle stop, the hour starts again from
+// this request. Otherwise there is nothing to put off.
+function keepOn() {
+  if (keepOnMode !== "contract") return KEEP_ON_MODES[keepOnMode];
+  if (!observed(true).idle_stop_at) return [409, { code: "not_idle" }];
+  idleStopAt = utc(Date.now() + 60 * 60_000);
+  return [200, observed(true)];
 }
 
 function setUsers(value) {
@@ -222,6 +250,11 @@ const CONTROLS = {
     partyMode = value;
     return [204];
   },
+  [KEEP_ON]: (value) => {
+    if (value !== "contract" && !Object.hasOwn(KEEP_ON_MODES, value)) return [400, { code: "bad_request" }];
+    keepOnMode = value;
+    return [204];
+  },
 };
 
 function readParties() {
@@ -272,6 +305,7 @@ const ROUTES = {
     idleStopAt = "";
     lastRun = null;
     lastRunLeaks = false;
+    keepOnMode = "contract";
     const answer = status();
     startedAt = now();
     return [202, answer];
@@ -283,6 +317,7 @@ const ROUTES = {
     phase = "draining";
     return [202, status()];
   },
+  "POST /server/keep-on": keepOn,
 };
 
 function answer(req, res, body) {
@@ -313,10 +348,13 @@ function answer(req, res, body) {
     ...(value === undefined ? {} : { "Content-Type": contentType || "application/json" }),
     ...(code === 405 ? { Allow: known.map((each) => each.split(" ")[0].replace("GET", "GET, HEAD")).join(", ") } : {}),
   };
-  res.writeHead(code, headers);
-  if (req.method === "HEAD" || value === undefined) res.end();
-  else if (Buffer.isBuffer(value)) res.end(value);
-  else res.end(JSON.stringify(value));
+  // A silent keep-on is left waiting; the site gives up on it.
+  if (code) {
+    res.writeHead(code, headers);
+    if (req.method === "HEAD" || value === undefined) res.end();
+    else if (Buffer.isBuffer(value)) res.end(value);
+    else res.end(JSON.stringify(value));
+  }
   log({ method: req.method, path: req.url.startsWith(WORLD) ? WORLD : req.url, member, body, status: code, state: PHASES[phase].state });
 }
 

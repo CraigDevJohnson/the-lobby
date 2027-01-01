@@ -108,6 +108,33 @@ test("starts and stops are sent once without a status deadline and preserve a re
   ]);
 });
 
+test("a keep-on is one POST with no body, given up on after 12 seconds", { timeout: 5000 }, async (t) => {
+  const asked = Promise.withResolvers<void>();
+  const bodies: string[] = [];
+  let silent = false;
+  const { sent, deadlines } = await localSite(t, (req, res) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      bodies.push(body);
+      if (silent) return asked.resolve();
+      res.end(JSON.stringify({ state: "ready", idle_stop_at: "2026-10-14T02:00:00Z" }));
+    });
+  });
+  assert.deepEqual(await foundry.keepServerOn(), {
+    kind: "status",
+    status: { state: "ready", idleStopAt: Date.parse("2026-10-14T02:00:00Z") },
+  });
+  silent = true;
+  const unanswered = foundry.keepServerOn();
+  await asked.promise;
+  assert.deepEqual(deadlines.map(({ ms }) => ms), [12_000, 12_000]);
+  deadlines[1].controller.abort(new DOMException("Timed out", "TimeoutError"));
+  assert.deepEqual(await unanswered, { kind: "unavailable" });
+  assert.deepEqual(bodies, ["", ""]);
+  assert.deepEqual(sent, ["POST /api/foundry/server/keep-on", "POST /api/foundry/server/keep-on"]);
+});
+
 test("only an admin refusal leaves player access to check", { timeout: 5000 }, async (t) => {
   const { sent } = await localSite(t, (_req, res) => {
     res.writeHead(403).end(JSON.stringify({ code: "no_access" }));
@@ -115,11 +142,13 @@ test("only an admin refusal leaves player access to check", { timeout: 5000 }, a
   assert.deepEqual(await foundry.getStatus(true), { kind: "admin-lost" });
   assert.deepEqual(await foundry.startServer(), { kind: "admin-lost" });
   assert.deepEqual(await foundry.stopServer(), { kind: "admin-lost" });
+  assert.deepEqual(await foundry.keepServerOn(), { kind: "admin-lost" });
   assert.deepEqual(await foundry.getStatus(false), { kind: "denied" });
   assert.deepEqual(sent, [
     "GET /api/foundry/admin/server",
     "POST /api/foundry/server/start",
     "POST /api/foundry/server/stop",
+    "POST /api/foundry/server/keep-on",
     "GET /api/foundry/server",
   ]);
 });

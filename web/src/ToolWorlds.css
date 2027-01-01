@@ -164,6 +164,35 @@
   text-wrap: pretty;
 }
 
+/* The idle stop's line and the press that puts it off sit side by side, the
+   line wrapping to make room, and the press drops under it where the card is
+   narrow. */
+.fd-keep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+}
+
+.fd-keep p {
+  flex: 0 1 17rem;
+}
+
+.fd-host-times p + .fd-keep {
+  margin-top: 0.25rem;
+}
+
+.fd-keep-button {
+  max-width: 100%;
+  line-height: 1.2;
+}
+
+@media (width < 75rem) {
+  .fd-keep-button {
+    padding-inline: 0.875rem;
+  }
+}
+
 @media (max-width: 45rem) {
   .soccer-opening {
     gap: 0.75rem;
@@ -232,5 +261,9 @@
   .soccer-task-title .tool-step,
   .fd-section-title .tool-step {
     margin-inline-end: 0.625rem;
+  }
+
+  .fd-keep-button {
+    padding-inline: 0.5rem;
   }
 }

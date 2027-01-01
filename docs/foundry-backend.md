@@ -1,6 +1,6 @@
 # What Foundry asks its backend
 
-Foundry at `/foundry` shows the status and the way into Craig’s Foundry Virtual Tabletop server. Members with admin access start and stop it from the same status card (#440). Old bookmarks still use `/foundry/admin`. The site answers that address with a 303 to `/foundry` and sends sign-in returns there too.
+Foundry at `/foundry` shows the status and the way into Craig’s Foundry Virtual Tabletop server. Members with admin access start and stop it from the same status card (#440), and put off its idle stop there (#459). Old bookmarks still use `/foundry/admin`. The site answers that address with a 303 to `/foundry` and sends sign-in returns there too.
 
 The site owns the page, sign-in and access checks. The Foundry backend owns the server’s status and changes it ([ADR 0001](adr/0001-one-site-separate-tool-backends.md)). The site never reaches the Foundry host or AWS on a Member’s behalf.
 
@@ -8,9 +8,9 @@ The backend lives in the [foundry](https://github.com/CraigDevJohnson/foundry) r
 
 ## How the site calls it
 
-The site checks the stored grant on every request. Either `foundry` or `foundry-admin` allows the player status and join link. Only `foundry-admin` allows the admin status, start and stop. Giving a Member `foundry-admin` also gives them `foundry`, never the reverse (#356). An older record with only `foundry-admin` still allows joining and server controls. The group’s recap, its settings and its party require `foundry` itself, also for a Foundry Admin ([ADR 0027](adr/0027-foundry-admins-share-the-recap-and-group.md)).
+The site checks the stored grant on every request. Either `foundry` or `foundry-admin` allows the player status and join link. Only `foundry-admin` allows the admin status, start, stop and keep-on. Giving a Member `foundry-admin` also gives them `foundry`, never the reverse (#356). An older record with only `foundry-admin` still allows joining and server controls. The group’s recap, its settings and its party require `foundry` itself, also for a Foundry Admin ([ADR 0027](adr/0027-foundry-admins-share-the-recap-and-group.md)).
 
-After the check, the site calls the backend. Outside a developer’s computer it signs each request, body included, as for Let’s Plan Soccer ([ADR 0006](adr/0006-signed-requests-to-tool-backends.md)); `FOUNDRY_BACKEND_SIGNING` overrides that the same way `SOCCER_BACKEND_SIGNING` does. The controller's Function URL uses `AWS_IAM` auth and lets only `site-<environment>-server` call it. The Member is named in `X-Lobby-Member` (their email). Reading the status does not use it, and the backend never logs it for a read; a start or stop logs it as who asked, with the site role AWS verified for the signature.
+After the check, the site calls the backend. Outside a developer’s computer it signs each request, body included, as for Let’s Plan Soccer ([ADR 0006](adr/0006-signed-requests-to-tool-backends.md)); `FOUNDRY_BACKEND_SIGNING` overrides that the same way `SOCCER_BACKEND_SIGNING` does. The controller's Function URL uses `AWS_IAM` auth and lets only `site-<environment>-server` call it. The Member is named in `X-Lobby-Member` (their email). Reading the status does not use it, and the backend never logs it for a read; a start, stop or keep-on logs it as who asked, with the site role AWS verified for the signature.
 
 ### `GET /server`
 
@@ -67,7 +67,7 @@ The VIP Lobby's live line asks `GET /server` for a Member with the `foundry` gra
 
 ### `GET /admin/server`
 
-This route can add `checks.users`, `idle_stop_at` and `last_run` to the status from `GET /server`. When `state` is `ready`, `checks.users` counts people connected to the active world, including the GM. The controller omits the count unless it has a valid reading from this launch at most 30 seconds old. Start and stop responses never include it.
+This route can add `checks.users`, `idle_stop_at` and `last_run` to the status from `GET /server`. When `state` is `ready`, `checks.users` counts people connected to the active world, including the GM. The controller omits the count unless it has a valid reading from this launch at most 30 seconds old. Start and stop responses never include it; a keep-on response can, as it has this route's shape.
 
 Only admins see the count. The page accepts non-negative safe integers, including an explicit `0`. When the card confirms **Foundry is responding**, it shows the count before the host times. A stale or unconfirmed status, any other displayed state, or a missing or invalid count removes the line.
 
@@ -79,7 +79,7 @@ The backend stops the host after 60 minutes with nobody connected or no world op
 "idle_stop_at": "2026-10-13T19:40:00Z"
 ```
 
-It is present only while the host is running, the backend's idle timer is counting, no stop is under way and nobody is connected. So its presence says that nobody is connected, which players are never told (foundry#78). `GET /server` and the start and stop responses never carry it.
+It is present only while the host is running, the backend's idle timer is counting, no stop is under way and nobody is connected. So its presence says that nobody is connected, which players are never told (foundry#78). `GET /server` and the start and stop responses never carry it. The answer to [`POST /server/keep-on`](#post-serverkeep-on) carries the new time.
 
 Admins see **Stops by itself around 11:40 PM if nobody joins**, in the Member's time zone, rounded up to five minutes. A missing or invalid time, one before `started_at` or one that has passed shows no line. Without a confirmed `ready` or `unresponsive` status there is no line either.
 
@@ -133,6 +133,19 @@ Shuts Foundry down as the foundry repo's `task host:stop` does, then powers the 
 
 A stop takes no backup; it is not a game session's end. Both site environments' backends act on the one host, so a Member on the dev site stops the host production shows.
 
+### `POST /server/keep-on`
+
+Starts the idle stop's 60 minutes again from this request (#459, CraigDevJohnson/foundry#113). The site sends no body, and the backend ignores one.
+
+- `200` with the status in the shape of `GET /admin/server`, when the backend wrote the new time. `idle_stop_at` is 60 minutes after the request. Each request gives another hour from its own time, and there is no cap.
+- `409` with `{"code": "not_idle"}` when there is no idle stop to put off: the host is not running, a stop is under way, somebody is connected, no timer runs yet, or the backend can't tell whether anyone is connected. Nothing is written.
+- `404` with `{"code": "no_server"}` as for `GET /server`.
+- `503` with `{"code": "status_unknown"}` when the backend can't read the host or the recorded stop, or `{"code": "keep_on_failed"}` when EC2 refuses the write or doesn't answer in time. After a timeout the timer may or may not have moved.
+
+Only the configured site's IAM role session can use this route, as for `GET /admin/server`; other callers get `404` with `{"code":"not_found"}`. The backend logs which Member asked, as for a start or stop. An idle check that had already decided to stop the host when the request arrived still stops it, even after a `200`.
+
+The Lobby can ship first. A backend without the route answers `404` `not_found`, the site answers `tool_unavailable`, and the page says the press didn't work.
+
 ### Party routes (`GET /parties`, `GET /parties/{world}`, `GET /parties/{world}/{export}/portraits/{id}`)
 
 The site also reads exported party data through three read-only backend routes ([ADR 0026](adr/0026-foundry-party-from-backend.md)). None of these routes can observe, start, or stop the host. They read only the last shutdown exports stored by the Foundry controller, so they answer whether the host is stopped, starting, or ready. Only the configured site's IAM role session can call them; other callers receive `404` `not_found`. `internal/party` calls them through `*foundry.Tool.Get`, which can send only a signed `GET`, and bounds each request at 5 seconds.
@@ -151,7 +164,7 @@ When the Member loses admin access, or an admin request returns `403 no_access`,
 
 ### Campaign names
 
-Both status reads and the answers to start and stop strip `checks.world` and any `checks.campaign` the controller sent. Only the site can set `checks.campaign`. It sends the campaign name chosen by the Owner when the state is `ready`, the ID is a string in the map and `checks.no_world` is not `true`. With no fields to change, the answer passes through byte for byte.
+Both status reads and the answers to start, stop and keep-on strip `checks.world` and any `checks.campaign` the controller sent. Only the site can set `checks.campaign`. It sends the campaign name chosen by the Owner when the state is `ready`, the ID is a string in the map and `checks.no_world` is not `true`. With no fields to change, the answer passes through byte for byte.
 
 The optional GitHub secret `FOUNDRY_CAMPAIGNS` supplies the same Lambda setting in dev and production. Use a JSON object such as `{"test-world":"The Test Campaign"}` with 1 to 16 distinct keys matching `^[a-z0-9][a-z0-9-]{0,63}$`. Each name must have 1 to 60 characters after trimming spaces. Control characters and line breaks are invalid.
 
@@ -175,7 +188,7 @@ The site calls `GET /server` for Members with the `foundry` or `foundry-admin` g
 
 The site’s own answers have the form `{"code": "...", "message": "..."}`. Only a `tool_unavailable` status response can include the fallback `join_url`, after the grant check and only when `FOUNDRY_JOIN_URL` is set. An invalid fallback stops the site from starting.
 
-Set `FOUNDRY_JOIN_URL` in both environments to the same `https://host[:port]/join` address as the controller’s `FOUNDRY_HTTPS_URL`. When this fallback is set, the site logs one warning for each accepted status whose `join_url` differs from it. This includes statuses returned by successful starts and stops. The site keeps the controller’s join link.
+Set `FOUNDRY_JOIN_URL` in both environments to the same `https://host[:port]/join` address as the controller’s `FOUNDRY_HTTPS_URL`. When this fallback is set, the site logs one warning for each accepted status whose `join_url` differs from it. This includes statuses returned by successful starts, stops and keep-ons. The site keeps the controller’s join link.
 
 ### `GET /api/foundry/admin/server`
 
@@ -195,6 +208,22 @@ Starting and stopping, for Members with the `foundry-admin` grant, in this order
 | `404` `no_server` | As for the status. |
 | `409` with only the backend's `code` | The backend refused for a reason that route gives: `stopping` for a start, `starting` or `agent_offline` for a stop. Nothing else from the refusal comes through, and any other reason is `tool_unavailable`. |
 | `503` `tool_unavailable` | Anything else, as for the status, including a `409` without one of those codes, the backend's own `503`s and `400`. The message is "Foundry's server can't be changed right now". The page can't tell whether the change happened, so it reads the status rather than asking again. |
+
+### `POST /api/foundry/server/keep-on`
+
+Putting off the idle stop, for Members with the `foundry-admin` grant. The checks are a start's and a stop's, in the same order. The site sends the backend no body, whatever the page sent.
+
+| Answer | When |
+|---|---|
+| `403` `cross_site` | The browser says the request came from another site. Checked first, and the backend is never called. |
+| `401` `signed_out`, `403` `no_access`, `503` `access_unavailable` | As for the status. |
+| `503` `not_configured` | `FOUNDRY_BACKEND_URL` is unset. |
+| `200` with the backend's status | The backend answered `200` with a status that passes the checks of a change's answer, in `starting`, `ready` or `unresponsive`. The site applies the campaign rules, keeps `idle_stop_at` and `checks.users` and removes any `last_run`. This is the one change answer that keeps `idle_stop_at`. Any other `200`, and a `202`, is `tool_unavailable`. |
+| `404` `no_server` | As for the status. |
+| `409` `not_idle` | The backend refused with that code. Nothing else from the refusal comes through. |
+| `503` `tool_unavailable` | Anything else, including a `409` with another code and the backend's own `503`s. The message is "Foundry's server can't be changed right now". |
+
+The page offers **Keep it on for an hour** beside **Stops by itself around 11:40 PM if nobody joins**, and waits 12 seconds for the answer. On a `200` it shows the new time and says **Foundry stays on until around 12:10 AM if nobody joins.** On a `409`, a `503`, no answer or an answer it can't read, it reads the status once. If the line still shows, the card says **That didn’t work. Foundry still stops by itself around 11:40 PM.** with that status's time.
 
 ### `GET /api/foundry/party` and `GET /api/foundry/party/portraits/{export}/{id}`
 
