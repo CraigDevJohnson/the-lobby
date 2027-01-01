@@ -1,7 +1,7 @@
 // Calls to the site's /api/foundry routes, and to /api/me for the Member's
 // grants. The site checks the Member's access first, then asks the Foundry
 // backend; every status shown on the page comes from there, and so does the
-// answer to a start or stop.
+// answer to a start, stop or keep-on.
 import { readerOf } from "../me.ts";
 import { accessCheck, pageRead, type Reply } from "../pageReads.ts";
 import { readAnswer, readChange, type Answer, type Change, type ChangeAnswer } from "./logic.ts";
@@ -94,3 +94,10 @@ export const startServer = () => change("start");
 // can't see who is playing. A second request while Foundry stops gets the
 // current status back.
 export const stopServer = () => change("stop", JSON.stringify({ nobody_playing: true }));
+
+// Only a 200 with a status says Foundry was kept on. The page waits for no
+// other answer while one is asked, so a silent site is given up on.
+export async function keepServerOn(): Promise<Answer> {
+  const res = await fetchJSON("/server/keep-on", { method: "POST", signal: AbortSignal.timeout(12_000) });
+  return res ? readAnswer(res.status, res.body, true) : { kind: "unavailable" };
+}

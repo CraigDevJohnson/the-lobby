@@ -504,6 +504,14 @@ const STOPPED_BY = {
 
 // The backend checks for an idle host every few minutes. Round the estimate
 // up to five minutes and drop it when the reported time passes.
+export function idleStopTime(a: Availability | null, now: number, locale?: string, timeZone?: string): string | undefined {
+  if (a?.kind !== "confirmed") return undefined;
+  const { idleStopAt } = a.reading;
+  if (idleStopAt === undefined || idleStopAt <= now) return undefined;
+  const at = Math.ceil(idleStopAt / FIVE_MINUTES) * FIVE_MINUTES;
+  return dayAndTime(at, at, locale, timeZone).time;
+}
+
 export function hostTimes(a: Availability, now: number, locale?: string, timeZone?: string): HostTimes {
   if (a.kind !== "confirmed") return {};
   const { users, startedAt, idleStopAt, lastRun } = a.reading;
@@ -513,12 +521,9 @@ export function hostTimes(a: Availability, now: number, locale?: string, timeZon
     const { day, time } = dayAndTime(startedAt, now, locale, timeZone);
     times.onSince = { at: startedAt, text: `On since ${day ? `${day} at ` : ""}${time}` };
   }
-  if (idleStopAt !== undefined && idleStopAt > now) {
-    const at = Math.ceil(idleStopAt / FIVE_MINUTES) * FIVE_MINUTES;
-    times.stopsBy = {
-      at: idleStopAt,
-      text: `Stops by itself around ${dayAndTime(at, at, locale, timeZone).time} if nobody joins`,
-    };
+  const stopsAround = idleStopTime(a, now, locale, timeZone);
+  if (idleStopAt !== undefined && stopsAround) {
+    times.stopsBy = { at: idleStopAt, text: `Stops by itself around ${stopsAround} if nobody joins` };
   }
   if (lastRun) {
     times.lastRun = lastRunLine(lastRun, now, locale, timeZone);
@@ -730,11 +735,12 @@ export function unsureMessage(of: Change): string {
 // "asking": the request is on its way. "refused": the backend would not
 // change the server, for the reason given, and nothing changed. "unsure":
 // the request may or may not have reached Foundry, so the page offers a
-// check, never the same request again.
+// check, never the same request again. A keep-on is asked through the same
+// slot and fails as "refused"; it changes no state, so it is never "unsure".
 export type Request =
   | { kind: "idle" }
   | { kind: "confirming" }
-  | { kind: "asking"; of: Change }
+  | { kind: "asking"; of: Change | "keep-on" }
   | { kind: "refused"; message: string }
   | { kind: "unsure"; of: Change };
 
@@ -786,4 +792,20 @@ export const STOP_KEEP = "Keep it running";
 export function stopQuestion(a: Availability | null): string {
   if (a?.kind !== "confirmed" || a.reading.state !== "ready" || a.reading.users === undefined) return STOP_QUESTION;
   return `${connectedLine(a.reading.users)} ${STOP_QUESTION}`;
+}
+
+// Keeping Foundry on starts the idle stop's hour again from now. It is offered
+// only beside the line that says when Foundry stops by itself, and both
+// messages name that line's time. Each is "" when the line would not show.
+export const KEEP_ON = "Keep it on for an hour";
+export const KEEP_ON_ASKING = "Asking…";
+
+export function keptOnMessage(a: Availability | null, now: number, locale?: string, timeZone?: string): string {
+  const time = idleStopTime(a, now, locale, timeZone);
+  return time ? `Foundry stays on until around ${time} if nobody joins.` : "";
+}
+
+export function keepOnFailedMessage(a: Availability | null, now: number, locale?: string, timeZone?: string): string {
+  const time = idleStopTime(a, now, locale, timeZone);
+  return time ? `That didn’t work. Foundry still stops by itself around ${time}.` : "";
 }
