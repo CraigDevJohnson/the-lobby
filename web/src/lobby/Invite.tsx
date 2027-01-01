@@ -1,7 +1,7 @@
 import { AdminIcon } from "../AdminIcon";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
-import { emailProblem, MINECRAFT, type Roster, type Waiting } from "./members";
+import { emailProblem, MINECRAFT, type CopyStep, type Roster, type Waiting } from "./members";
 import { withIncluded } from "../tools";
 import { CopyInvite, EmailInvite } from "./CopyInvite";
 import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
@@ -11,37 +11,49 @@ import { Jump, PlayerFields, rowOf, ToolBoxes } from "./parts";
 // to the allowlist (player). invitee is the address the invite is for.
 export type Added = { text: string; listed?: string; player?: ReactNode; invite?: string; invitee?: string };
 
+// What has been typed and ticked in the form. The page holds it, so it comes
+// back with the form after the list was away.
+export type InviteDraft = { email: string; ticked: string[]; edition: Edition; name: string };
+export const NO_INVITE: InviteDraft = { email: "", ticked: [], edition: "java", name: "" };
+
 export function Invite({
   roster,
   pending,
+  draft,
   added,
   allowlist,
+  selected,
+  onDraft,
   onAdd,
   onTyped,
   onEmail,
+  onCopy,
 }: {
   roster: Roster;
   pending: Waiting | null;
+  draft: InviteDraft;
   added: Added | null;
   allowlist: boolean;
+  // Whether the add's result is the place whose invite line is selected.
+  selected: boolean;
+  onDraft: (d: InviteDraft) => void;
   onAdd: (email: string, tools: string[], player?: Player) => Promise<boolean>;
   onTyped: () => void;
   onEmail: (email: string) => void;
+  onCopy: (step: CopyStep) => void;
 }) {
-  const [email, setEmail] = useState("");
-  const [ticked, setTicked] = useState<string[]>([]);
+  const { email, ticked, edition, name } = draft;
   // What Add Member gives: the boxes ticked and the Tools that come with them.
   // Unticking an admin Tool here takes back what it brought, since nothing is
   // saved yet.
   const tools = withIncluded(ticked);
   const [problem, setProblem] = useState("");
-  const [edition, setEdition] = useState<Edition>("java");
-  const [name, setName] = useState("");
   const [nameSaid, setNameSaid] = useState("");
   const field = useId();
+  const addressField = useRef<HTMLInputElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   const adding = pending?.kind === "add";
-  // The player is asked for, and sent, only while Minecraft Launcher is
-  // ticked.
+  // The player is asked for, and sent, only while Minecraft is ticked.
   const asking = allowlist && tools.includes(MINECRAFT);
   const row = added?.listed ? rowOf(roster, added.listed) : undefined;
 
@@ -54,19 +66,16 @@ export function Invite({
     setProblem("");
     setNameSaid("");
     if (p || q) {
-      // Cleared first, so pressing Add Member again says it again.
+      // Focus goes to the first field with a problem, then what is wrong is
+      // said. Cleared first, so pressing Add Member again says it again.
+      (p ? addressField : nameField).current?.focus();
       requestAnimationFrame(() => {
         setProblem(p);
         setNameSaid(q);
       });
       return;
     }
-    if (await onAdd(email, tools, typed ? { edition, name: typed } : undefined)) {
-      setEmail("");
-      setTicked([]);
-      setEdition("java");
-      setName("");
-    }
+    if (await onAdd(email, tools, typed ? { edition, name: typed } : undefined)) onDraft(NO_INVITE);
   };
 
   return (
@@ -79,6 +88,7 @@ export function Invite({
         <label className="mca-search la-email" htmlFor={field}>
           <span className="mca-find-label">Email address</span>
           <input
+            ref={addressField}
             id={field}
             type="email"
             value={email}
@@ -90,7 +100,7 @@ export function Invite({
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem ? `${field}-problem` : undefined}
             onChange={(e) => {
-              setEmail(e.target.value);
+              onDraft({ ...draft, email: e.target.value });
               setProblem("");
               if (added) onTyped();
             }}
@@ -105,7 +115,7 @@ export function Invite({
           <ToolBoxes
             checked={(tool) => tools.includes(tool)}
             busy={adding}
-            onToggle={(tool, on) => setTicked((t) => (on ? [...t, tool] : t.filter((x) => x !== tool)))}
+            onToggle={(tool, on) => onDraft({ ...draft, ticked: on ? [...ticked, tool] : ticked.filter((x) => x !== tool) })}
           />
         </div>
         {asking && (
@@ -117,12 +127,13 @@ export function Invite({
               problem={nameSaid}
               optional
               busy={adding}
+              input={nameField}
               onEdition={(e) => {
-                setEdition(e);
+                onDraft({ ...draft, edition: e });
                 setNameSaid("");
               }}
               onName={(n) => {
-                setName(n);
+                onDraft({ ...draft, name: n });
                 setNameSaid("");
                 if (added) onTyped();
               }}
@@ -151,7 +162,7 @@ export function Invite({
           )}
         </p>
         {added?.invite && (
-          <CopyInvite key={added.invite} text={added.invite} shown>
+          <CopyInvite key={added.invite} text={added.invite} shown selected={selected} onCopy={onCopy}>
             {roster.sendsEmail && added.invitee && <EmailInvite who={added.invitee} pending={pending} onEmail={onEmail} />}
           </CopyInvite>
         )}

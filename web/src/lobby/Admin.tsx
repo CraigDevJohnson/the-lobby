@@ -6,10 +6,12 @@ import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
 import {
+  ADDED,
   addMember,
   addOutcome,
   ALLOWLIST_NEEDED,
   ALLOWLIST_STAYS,
+  asksForPlayer,
   checkedNote,
   comesAlong,
   doubtNote,
@@ -21,18 +23,19 @@ import {
   inviteOutcome,
   inviteText,
   isListed,
-  MINECRAFT,
   normalEmail,
   offersAllowlist,
   offersInvite,
   offersSignOut,
   outcomeSaid,
   playerMayStay,
+  QUESTION_FOLLOWS,
   removable,
   removeMember,
   removeOutcome,
   rowsOf,
   seenIn,
+  selectedAfter,
   setGrant,
   signOutMember,
   signOutOutcome,
@@ -40,13 +43,14 @@ import {
   stillSaid,
   toolName,
   type Answer,
+  type CopyStep,
   type InviteEmail,
   type Member,
   type Pending,
   type Roster,
   type Waiting,
 } from "./members";
-import { Invite, type Added } from "./Invite";
+import { Invite, NO_INVITE, type Added } from "./Invite";
 import { Members, NO_DRAFT, type Asking, type Said } from "./MemberList";
 import { OnMinecraftAdmin, rowOf } from "./parts";
 import { choicesOf, FOUNDRY, mayWrite } from "./recap";
@@ -57,15 +61,15 @@ import { Identity } from "../Identity";
 import { OWNER, type Form, type Group } from "../recapGroup/group";
 import { useGroup } from "../recapGroup/useGroup";
 
-// Lobby Admin (.impeccable/surfaces/web-src-viplobby-tsx.md, "Lobby Admin, 2026-11-15"):
+// Lobby Admin (.impeccable/surfaces/route-lobby-admin.md):
 // the Owner's screen for who can sign in and which Tools each Member can
 // open, for Members with the lobby-admin grant. It arrives as a checking
 // state with nothing private in it; the Members appear only once the site
 // has confirmed the grant. It uses Minecraft Admin's cards and rows.
 //
-// For someone who also holds minecraft-admin, a Member given Minecraft
-// Launcher can have their player put on the Minecraft allowlist through
-// Minecraft Admin's route (#100). The site keeps no player name, so taking
+// For someone who also holds minecraft-admin, a Member given Minecraft can
+// have their player put on the Minecraft allowlist through Minecraft Admin's
+// route (#100). The site keeps no player name, so taking
 // a player off the allowlist stays on Minecraft Admin.
 //
 // The Foundry recap card names the group that reads the recap and its writer
@@ -101,6 +105,11 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   const [pending, setPending] = useState<Waiting | null>(null);
   const [said, saying, setSaid] = useHeld<Said>(null);
   const [added, addedNow, setAdded] = useHeld<Added | null>(null);
+  // The invite's draft, held here as the recap's edits are, so it comes back
+  // with the form after the list was away.
+  const [draft, setDraft] = useState(NO_INVITE);
+  // The one place whose invite line is selected after a copy that failed.
+  const [selected, setSelected] = useState<string | null>(null);
   // The question one row asks: Remove's, a sign-out's, whether to take
   // Foundry from the recap's writer, or their player for the allowlist with
   // what has been typed. Opening one closes any other.
@@ -138,8 +147,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // land moves focus once the render has landed. An outcome takes it when
   // it replaces what was pressed (focus), and under the list, where the row
   // it was about has gone. Otherwise focus stays, unless what had it went
-  // with the render: then it goes to the problem's title or the page's,
-  // whichever is there.
+  // with the render, or is a row's action that a question has just hidden:
+  // then it goes to the problem's title or the page's, whichever is there.
   const land = useCallback(
     (outcome?: { email: string; focus: boolean }) => {
       const had = document.activeElement;
@@ -147,7 +156,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
         const row = outcome && rowLines.current.get(outcome.email);
         const line = outcome && (row ? (outcome.focus ? row : null) : listLine.current);
         if (line) return line;
-        const lost = had instanceof HTMLElement && had !== document.body && !had.isConnected;
+        const lost = had instanceof HTMLElement && had !== document.body && (!had.isConnected || !!had.closest("[data-asking]"));
         return lost ? (problemTitle.current ?? title.current) : null;
       });
     },
@@ -223,7 +232,10 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
           shown.current = answer.roster;
           setView({ kind: "roster", roster: answer.roster });
           setNow(new Date());
-          if (!before || rowsOf(before) !== rowsOf(answer.roster)) setAdded(null);
+          if (!before || rowsOf(before) !== rowsOf(answer.roster)) {
+            setAdded(null);
+            setSelected(null);
+          }
           followRecap(choicesOf(answer.roster));
           const d = doubted.current;
           if (d) {
@@ -242,6 +254,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
           hold(null);
           setSaid(null);
           setAdded(null);
+          setDraft(NO_INVITE);
           forgetRecap();
           setView({ kind: answer.kind });
           break;
@@ -393,8 +406,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
 
   // A grant is said in the row, where its box keeps focus, or takes focus
   // when a question about it was answered. A Member who can open Minecraft
-  // Launcher now is asked for their player, by someone who can put it on the
-  // allowlist, also when the Launcher came with Minecraft Admin.
+  // now is asked for their player (asksForPlayer), and what is said adds
+  // that the question follows.
   const grant = async (m: Member, tool: string, granted: boolean) => {
     const p: Pending = { kind: "grant", email: m.email, tool, granted };
     const a = askingNow.current;
@@ -405,8 +418,9 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     if (code === null) return;
     const along = comesAlong(m, tool, granted);
     const text = grantOutcome(m.email, tool, granted, code, listed(m.email), along && toolName(along));
-    say(m.email, outcome(text, p, m, code), asked);
-    if (code === "" && granted && (tool === MINECRAFT || along === MINECRAFT) && allowlist) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
+    const asks = asksForPlayer(tool, granted, along, allowlist, code);
+    say(m.email, outcome(asks ? `${text} ${QUESTION_FOLLOWS}` : text, p, m, code), asked);
+    if (asks) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
   };
 
   // putOnAllowlist sends a Member's player to the allowlist, as the one
@@ -513,6 +527,13 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     return code === "";
   };
 
+  // What a copy said about a selected line goes with the place that said it:
+  // a row's Copy invite, the add's result, or the list itself.
+  const hasPlace =
+    selected === null || (view.kind === "roster" && (selected === ADDED ? !!added?.invite : offersInvite(view.roster, selected)));
+  if (!hasPlace) setSelected(null);
+  const copying = (place: string, step: CopyStep) => setSelected((s) => selectedAfter(s, place, step));
+
   const member = view.kind === "checking" ? signedIn : view.kind !== "signed-out";
   // The lead says what the page is for, to the Owner and to a Visitor about
   // to sign in; a problem says what's wrong instead.
@@ -615,6 +636,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
               recap={recap.group ?? null}
               said={said}
               invited={added?.invitee}
+              selected={selected}
               listLine={listLine}
               rowLines={rowLines.current}
               inviters={inviters.current}
@@ -626,13 +648,18 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
               onSignOut={(m, self) => void signOut(m, self)}
               onAllowlist={(m, player) => void putOnAllowlist(m, player)}
               onEmail={(email) => void emailAgain(email)}
+              onCopy={copying}
             />
             <div className="la-side">
               <Invite
                 roster={view.roster}
                 pending={pending}
+                draft={draft}
                 added={added}
                 allowlist={allowlist}
+                selected={selected === ADDED}
+                onDraft={setDraft}
+                onCopy={(step) => copying(ADDED, step)}
                 onAdd={add}
                 onEmail={(email) => void emailAgain(email)}
                 onTyped={() => {

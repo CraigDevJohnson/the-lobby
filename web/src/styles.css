@@ -6338,9 +6338,16 @@ label.soccer-game {
     max-width: none;
   }
 
-  /* Invite a Member is in view beside the list. */
-  .la-jump {
-    display: none;
+  /* Invite a Member is in view beside the list, so the link past the list
+     is out of sight until the keyboard or assistive technology reaches it. */
+  .la-jump:not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -6359,9 +6366,11 @@ label.soccer-game {
   font-weight: 600;
 }
 
-/* As tall as its line, not its letters, which are under 24px. */
+/* As tall as the page's buttons, not as its letters. */
 .la-jump a {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
 }
 
 .la-member {
@@ -6387,12 +6396,24 @@ label.soccer-game {
   gap: 0.5rem 0.75rem;
 }
 
+/* While the row asks, its actions keep their room, so nothing under them
+   moves. Hidden, they are out of the keyboard's and assistive technology's
+   reach too. */
+.la-acts[data-asking] {
+  visibility: hidden;
+}
+
 .la-member > :is(.la-tools, .la-asking, .la-said, .la-copy) {
   grid-column: 1 / -1;
 }
 
 .la-member > .la-said {
   margin-top: 0;
+}
+
+/* The line that takes focus is not a live region, so empty it can go. */
+.la-member > .la-said:not([role="status"]):empty {
+  display: none;
 }
 
 /* The live regions of Lobby Admin and the group's settings stay in the
@@ -6427,7 +6448,7 @@ label.soccer-game {
   text-wrap: balance;
 }
 
-/* Lobby Admin groups the boxes under Your Tools and Admin Tools.
+/* Lobby Admin groups the boxes under Cabinets and Admin access.
    Where a row is narrow, as on a phone or beside the list, each section's
    name sits over its boxes two to a line, a long name wrapping under its
    box, or one to a line where larger text leaves no room for two. Where
@@ -6492,7 +6513,7 @@ label.soccer-game {
 
 @container (min-width: 36rem) {
   .la-group {
-    grid-template-columns: 7rem minmax(0, 1fr);
+    grid-template-columns: 8.5rem minmax(0, 1fr);
     column-gap: 1rem;
   }
 
@@ -6577,13 +6598,17 @@ label.soccer-game {
 }
 
 /* A Member's Minecraft player for the allowlist: on the invite once
-   Minecraft Launcher is ticked, and in a row's question after the tick.
+   Minecraft is ticked, and in a row's question after the tick.
    Minecraft Admin's edition and name fields, one over the other. */
 .la-player,
 .la-ask {
   display: grid;
   justify-items: start;
   gap: 1rem;
+}
+
+.la-ask {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .la-player .mcx-edition {
@@ -6613,6 +6638,7 @@ label.soccer-game {
   margin-top: -0.5rem;
   font-weight: 700;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .la-problem-line::before,
