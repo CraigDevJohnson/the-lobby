@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ADD_PLAYER, arrivalSection } from "./adminNav";
 import { Confirm } from "../Confirm";
 import {
@@ -14,7 +14,6 @@ import {
   getPlayers,
   hasNameFormatError,
   lostAccess,
-  madeParts,
   nameHelp,
   nameProblem,
   operatorLine,
@@ -27,7 +26,6 @@ import {
   samePlayer,
   sectionWorlds,
   showMore,
-  sizeOf,
   SLOW_AFTER,
   SLOW_CHANGE,
   UNREAD,
@@ -41,14 +39,16 @@ import {
   type Player,
   type PlayerChange,
   type World,
+  type WorldArchives,
   type WorldOperators,
   type WorldsRead,
 } from "./adminTools";
 import { RetryButton, WorldsUnread } from "./FailedSections";
 import { HoldPlace } from "./HoldPlace";
+import { KeptCopies, useRelease } from "./KeptCopies";
 import { useFailedRead, useRetry, type Retry, type RetryResult } from "./failedReads";
 import { NO_WORLDS } from "./mods";
-import { RestoreQuestion, ReviewButton, ReviewRefusal, useRestoreRecords } from "./RestoreRecord";
+import { BackupName, RestoreQuestion, ReviewButton, ReviewRefusal, useRestoreRecords } from "./RestoreRecord";
 import { restoreOf, sentWords, type RestoreRequests, type Restores, type WorldRestore } from "./restores";
 import { register, focusAction, useFocusNext, useFocusOnRemoval } from "./focusNext";
 import { AdminQuestion, AdminSection, DisclosureMark, WorldHeading } from "./AdminSection";
@@ -807,7 +807,7 @@ function WorldBackups({
   say: (text: string) => void;
   onLost: (code: Lost) => void;
 }) {
-  const [archives, setArchives] = useState<Archive[] | "failed" | "closed" | "loading">("closed");
+  const [archives, setArchives] = useState<WorldArchives | "failed" | "closed" | "loading">("closed");
   const [count, setCount] = useState(BACKUPS_PAGE);
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -820,6 +820,7 @@ function WorldBackups({
   const focusNext = useFocusNext();
   const loading = archives === "loading";
   const open = archives !== "closed" && !loading;
+  const lists = typeof archives === "object" ? archives : null;
 
   const { review } = restore;
   const reviewed = review.step === "idle" ? "" : review.backup.name;
@@ -848,6 +849,10 @@ function WorldBackups({
     return got.ok ? "loaded" : "failed";
   };
   const retry = useRetry(read);
+  const releases = useRelease({ world, read, onAsk: () => requests.close(world.id), onLost, say });
+  // One change at a time in the World's box, and its list stays open until
+  // that change has its answer.
+  const changing = restoring || releases.releasing;
   useFailedRead("backups", archives === "failed" ? retry.start : undefined);
 
   const firstResult = () =>
@@ -861,11 +866,12 @@ function WorldBackups({
   };
 
   const hide = () => {
-    if (loading || restoring) return;
+    if (loading || changing) return;
     ++latestRead.current;
     setArchives("closed");
     setCount(BACKUPS_PAGE);
     requests.close(world.id);
+    releases.clear();
   };
 
   // The backups Show more brings in start at the first one it revealed.
@@ -876,6 +882,7 @@ function WorldBackups({
   };
 
   const ask = async ({ name, made }: Archive) => {
+    releases.clear();
     await requests.review(world.id, { name, made });
     focusNext(() => (document.activeElement === document.body ? question.current : null), focusAction);
   };
@@ -894,7 +901,7 @@ function WorldBackups({
     }, focusAction);
   };
 
-  const shown = Array.isArray(archives) ? archives.slice(0, count) : [];
+  const shown = lists ? lists.backups.slice(0, count) : [];
 
   return (
     <div ref={box} className="mcx-world">
@@ -914,7 +921,7 @@ function WorldBackups({
         className="mcx-toggle"
         type="button"
         aria-expanded={open}
-        aria-disabled={loading || (open && restoring) || undefined}
+        aria-disabled={loading || (open && changing) || undefined}
         data-busy={loading || undefined}
         onClick={(e) => (open ? hide() : void show(e.currentTarget))}
       >
@@ -939,7 +946,7 @@ function WorldBackups({
         {known.records.map(({ backup, record }) => !shown.some((a) => a.name === backup) && record)}
       </div>
       <Unread failed={archives === "failed"} what={`${world.name}’s backups`} retry={retry} focusLoaded={firstResult} />
-      {Array.isArray(archives) && archives.length === 0 && (
+      {lists?.backups.length === 0 && (
         <p className="mcx-quiet" tabIndex={-1}>
           No backups yet.
         </p>
@@ -948,16 +955,7 @@ function WorldBackups({
         <ul ref={list} className="mcx-list" role="list">
           {shown.map((a, i) => (
             <li key={a.name} className="mcx-item mcx-backup" data-accepted={a.name === last?.backup.name || undefined}>
-              <span className="mcx-name">
-                {madeParts(a.made).map((part) => (
-                  <Fragment key={part}>
-                    <span className="mcx-made">{part}</span>{" "}
-                  </Fragment>
-                ))}
-                <span className="mcx-tag">
-                  {i === 0 && <strong>Newest</strong>} {sizeOf(a.size)}
-                </span>
-              </span>
+              <BackupName archive={a} newest={i === 0} />
               {reviewed === a.name && (review.step === "asking" || restoring) ? (
                 <Confirm
                   className="mcx-confirm mcx-restore"
@@ -976,7 +974,7 @@ function WorldBackups({
                 <ReviewButton
                   made={a.made}
                   checking={review.step === "checking" && reviewed === a.name}
-                  held={held || restoring || review.step === "checking"}
+                  held={held || changing || review.step === "checking"}
                   describedBy={held ? known.receiptId : undefined}
                   buttonRef={register(restoreButtons.current, a.name)}
                   onPress={() => void ask(a)}
@@ -990,12 +988,13 @@ function WorldBackups({
           ))}
         </ul>
       )}
-      {Array.isArray(archives) && archives.length > count && (
+      {lists && lists.backups.length > count && (
         <button className="quiet-button" type="button" onClick={more}>
-          {showMore(archives.length - count)}
+          {showMore(lists.backups.length - count)}
           <span className="visually-hidden"> backups of {world.name}</span>
         </button>
       )}
+      <KeptCopies world={world} lists={lists} held={restoring || review.step === "checking"} releases={releases} />
     </div>
   );
 }

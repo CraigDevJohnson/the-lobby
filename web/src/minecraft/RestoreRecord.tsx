@@ -1,5 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { madeAt, type Lost, type World } from "./adminTools";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { madeAt, madeParts, sizeOf, type Archive, type Lost, type World } from "./adminTools";
 import { useFailedRead, useRetry } from "./failedReads";
 import { useFocusOnRemoval } from "./focusNext";
 import {
@@ -23,6 +23,22 @@ export function usePageRestores(onLost: (code: Lost) => void) {
   const [restores, setRestores] = useState<Restores>(() => new Map());
   const [requests] = useState(() => createRestoreRequests(setRestores, onLost));
   return { restores, requests };
+}
+
+// How a backup's row names it: when it was made, over its size.
+export function BackupName({ archive: { made, size }, newest = false }: { archive: Archive; newest?: boolean }) {
+  return (
+    <span className="mcx-name">
+      {madeParts(made).map((part) => (
+        <Fragment key={part}>
+          <span className="mcx-made">{part}</span>{" "}
+        </Fragment>
+      ))}
+      <span className="mcx-tag">
+        {newest && <strong>Newest</strong>} {sizeOf(size)}
+      </span>
+    </span>
+  );
 }
 
 export function RestoreQuestion({ world, made }: { world: string; made: Date }) {
