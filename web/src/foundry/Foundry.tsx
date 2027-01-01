@@ -264,14 +264,16 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
   // passing on screen takes its line, and the press beside it, away here.
   const times = admin && avail ? hostTimes(avail, Math.max(now, passed)) : null;
   const stopsAt = times?.stopsBy?.at;
+  // A keep-on on its way keeps its button: the answer brings the line's next time.
+  const keeping = request.kind === "asking" && request.of === "keep-on";
   useEffect(() => {
-    if (stopsAt === undefined) return;
+    if (stopsAt === undefined || keeping) return;
     const t = window.setTimeout(() => {
       noteFocus();
       setPassed(Date.now());
     }, stopsAt - Date.now() + 1);
     return () => window.clearTimeout(t);
-  }, [stopsAt, noteFocus]);
+  }, [stopsAt, keeping, noteFocus]);
 
   // Keep asking while the page is visible: often while Foundry is on its way
   // up or down, about once a minute otherwise. A hidden page stops asking and
@@ -497,6 +499,8 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
   // that can't say it worked gets one check, and focus stays on the control.
   const keepOn = useCallback(async () => {
     if (request.kind === "asking" || refreshing) return;
+    // Focus may be in the stop question this press takes away.
+    noteFocus();
     setOutcome("");
     setRequest({ kind: "asking", of: "keep-on" });
     const id = ++latest.current;
@@ -510,7 +514,7 @@ export function Foundry({ signedIn }: { signedIn: boolean }) {
     const kept = answer.kind === "status" ? keptOnMessage(shownWith(answer), Date.now()) : "";
     setRequest(IDLE);
     apply(answer, id, kept);
-  }, [request, refreshing, apply, recheck, shownWith, statusRead]);
+  }, [request, refreshing, apply, noteFocus, recheck, shownWith, statusRead]);
 
   // Retry likewise keeps focus, and says and shows it when access still
   // can't be checked.
