@@ -4,7 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 import { doubtNote, type Member, type Roster } from "./members.ts";
-import { failed, READ_AGAIN, STALE, stillWords, troubled, troubleOf, troubleWords, type View } from "./view.ts";
+import { NO_EDITS, type Group } from "../recapGroup/group.ts";
+import { failed, isStale, READ_AGAIN, shownOver, STALE, stillWords, troubled, troubleOf, troubleWords, type View } from "./view.ts";
 
 const KID = "kid@example.com";
 const OWNER = "owner@example.com";
@@ -142,4 +143,118 @@ test("a list that may be out of date holds every control that changes something"
   assert.match(invite, /<button class="tactile tactile-small" type="submit" aria-disabled="true">Add Member</);
   assert.match(invite, /type="email"[^>]*value="new@example\.com"/);
   assert.doesNotMatch(invite, /readOnly|readonly/);
+});
+
+test("only a list a read failed over may be out of date", () => {
+  assert.equal(isStale(LIST), false);
+  for (const kind of ["unavailable", "access-failed"] as const) {
+    assert.equal(isStale(failed(LIST, kind)), true);
+    // Through a Retry and what it says.
+    assert.equal(isStale(troubled(failed(LIST, kind), { kind, retrying: true })), true);
+    // With no list, the problem has the page, and there is nothing to hold.
+    assert.equal(isStale(failed({ kind: "checking" }, kind)), false);
+  }
+  assert.equal(isStale({ kind: "signed-out" }), false);
+  assert.equal(isStale({ kind: "denied" }), false);
+});
+
+test("what a change said after a read that failed waits for a list", () => {
+  const late = { text: "The list shows them as they are now.", waits: true };
+  const early = { text: "kid@example.com can open Wish Lists now.", waits: false };
+  const stale = failed(LIST, "unavailable");
+  assert.equal(shownOver(stale, late), null);
+  assert.equal(shownOver(troubled(stale, { kind: "unavailable", retrying: true }), late), null);
+  // The control: the next list shows it, and what was said before stays.
+  assert.equal(shownOver(LIST, late), late);
+  assert.equal(shownOver(stale, early), early);
+  assert.equal(shownOver(stale, { text: "no flag" }).text, "no flag");
+  assert.equal(shownOver(stale, null), null);
+});
+
+test("a list that may be out of date holds sign-out, an open question and the recap card", async () => {
+  const { Members } = await load<typeof import("./MemberList.tsx")>("/MemberList.tsx");
+  const { RecapCard } = await load<typeof import("./RecapCard.tsx")>("/RecapCard.tsx");
+  const list = (pending: typeof STALE | null, asking: { kind: "remove"; email: string } | null) =>
+    renderToStaticMarkup(
+      createElement(Members, {
+        roster: ROSTER,
+        now: new Date(2026, 10, 15),
+        pending,
+        asking,
+        recap: null,
+        said: null,
+        invited: undefined,
+        selected: null,
+        listLine: { current: null },
+        rowLines: new Map(),
+        inviters: new Map(),
+        question: { current: null },
+        onGrant() {},
+        onAsk() {},
+        onRecap: async () => null,
+        onRemove() {},
+        onSignOut() {},
+        onAllowlist() {},
+        onEmail() {},
+        onCopy() {},
+      }),
+    );
+  const held = (html: string, label: string) => {
+    const tag = new RegExp(`<button[^>]*>${label}<`).exec(html)?.[0];
+    assert.ok(tag, `${label} is drawn`);
+    return tag.includes('aria-disabled="true"');
+  };
+  assert.equal(held(list(null, null), "Sign out everywhere"), false);
+  assert.equal(held(list(STALE, null), "Sign out everywhere"), true);
+  const question = { kind: "remove", email: KID } as const;
+  for (const answer of ["Keep", "Yes, remove"]) {
+    assert.equal(held(list(null, question), answer), false);
+    assert.equal(held(list(STALE, question), answer), true);
+  }
+
+  const group: Group = {
+    name: "Tuesday table",
+    members: [KID],
+    writer: KID,
+    campaign: null,
+    campaigns: [],
+    published: false,
+    draft: false,
+    revision: 1,
+  };
+  const card = (stale: boolean) =>
+    renderToStaticMarkup(
+      createElement(RecapCard, {
+        recap: {
+          group,
+          reading: false,
+          edits: NO_EDITS,
+          asking: false,
+          said: null,
+          owed: false,
+          stillUnread: false,
+          by: "owner",
+          refs: { card: { current: null }, title: { current: null }, line: { current: null } },
+          edit() {},
+          setAsking() {},
+          again() {},
+        } as never,
+        choices: [{ email: KID, foundry: true, admin: false }],
+        held: false,
+        stale,
+        saving: false,
+        onSave() {},
+      }),
+    );
+  const name = /<input[^>]*id="[^"]*"[^>]*>/g;
+  const readOnly = (html: string) => [...html.matchAll(name)].some((m) => /readOnly|readonly/.test(m[0]));
+  assert.equal(readOnly(card(false)), false);
+  assert.equal(readOnly(card(true)), true);
+  // Save group waits either way here, with nothing edited to save.
+  const selects = (html: string) => [...html.matchAll(/<select[^>]*>/g)].map((m) => m[0].includes('aria-disabled="true"'));
+  assert.deepEqual(selects(card(false)), [false, false]);
+  assert.deepEqual(selects(card(true)), [true, true]);
+  const box = (html: string) => /<input type="checkbox"[^>]*>/.exec(html)?.[0].includes('aria-disabled="true"');
+  assert.equal(box(card(false)), false);
+  assert.equal(box(card(true)), true);
 });

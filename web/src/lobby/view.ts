@@ -19,6 +19,15 @@ export type View =
 export const troubleOf = (v: View): Trouble | undefined =>
   v.kind === "roster" ? v.trouble : v.kind === "access-failed" || v.kind === "unavailable" ? v : undefined;
 
+// isStale says whether v is a list that may be out of date: one a later read
+// failed over.
+export const isStale = (v: View) => v.kind === "roster" && !!v.trouble;
+
+// shownOver is what a change said (s) as the page shows it over v. What was
+// said after a read that failed (waits) may speak of the list as read again,
+// so it waits for a list that was.
+export const shownOver = <T extends { waits?: boolean }>(v: View, s: T | null): T | null => (s?.waits && isStale(v) ? null : s);
+
 // troubled is v saying t: over its list, or in the page's place without one.
 export const troubled = (v: View, t: Trouble): View => (v.kind === "roster" ? { ...v, trouble: t } : t);
 

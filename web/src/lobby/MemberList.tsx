@@ -38,7 +38,9 @@ import { FOUNDRY, foundryAsk, removalEnds, takesCardDown, writerLine } from "./r
 // it holds for (stillSaid).
 // asks: the change opened the player question, which the line says while
 // that question is open.
-export type Said = { email: string; text: ReactNode; focus: boolean; seen: Seen; asks?: boolean } | null;
+// waits: it was said after a read that failed, so it shows once a list is
+// read (shownOver).
+export type Said = { email: string; text: ReactNode; focus: boolean; seen: Seen; asks?: boolean; waits?: boolean } | null;
 
 // What has been typed in the question for a Member's player, and what the
 // allowlist or the name's own rule said was wrong with it.

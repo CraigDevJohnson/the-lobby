@@ -55,7 +55,7 @@ import { choicesOf, FOUNDRY, mayWrite } from "./recap";
 import { RecapCard } from "./RecapCard";
 import { SiteCard } from "./SiteCard";
 import { useHeld } from "./useHeld";
-import { failed, READ_AGAIN, STALE, stillWords, troubled, troubleOf, troubleWords, type View } from "./view";
+import { failed, isStale, READ_AGAIN, shownOver, STALE, stillWords, troubled, troubleOf, troubleWords, type View } from "./view";
 import { Identity } from "../Identity";
 import { OWNER, type Form, type Group } from "../recapGroup/group";
 import { useGroup } from "../recapGroup/useGroup";
@@ -94,7 +94,9 @@ const answers = (p: Waiting, a: Asking) =>
   (a.kind === "foundry" ? p.kind === "grant" && p.tool === FOUNDRY : p.kind === a.kind);
 
 export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
-  const [view, setView] = useState<View>({ kind: "checking" });
+  // What the page shows. A press answered after a read has failed finds the
+  // list out of date here (viewNow), before the render that holds the controls.
+  const [view, viewNow, setView] = useHeld<View>({ kind: "checking" });
   const [pending, setPending] = useState<Waiting | null>(null);
   const [said, saying, setSaid] = useHeld<Said>(null);
   const [added, addedNow, setAdded] = useHeld<Added | null>(null);
@@ -163,13 +165,16 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // say puts what a change did in that Member's row, or under the list when
   // no row has their address (Members works out which). focus says it
   // replaces what was pressed. It holds while their row stays as the list
-  // the change answered with has it, which is the one on screen by now.
+  // the change answered with has it, which is the one on screen by now. Said
+  // after a read that failed, it waits for a list (shownOver), and focus goes
+  // where it does when nothing is said.
   const say = useCallback(
     (email: string, text: ReactNode, focus: boolean, asks = false) => {
-      setSaid({ email, text, focus, seen: shown.current && seenIn(shown.current, email), asks });
-      land({ email, focus });
+      const waits = isStale(viewNow.current);
+      setSaid({ email, text, focus, seen: shown.current && seenIn(shown.current, email), asks, waits });
+      land(waits ? undefined : { email, focus });
     },
-    [land, setSaid],
+    [land, setSaid, viewNow],
   );
 
   // follow keeps what the page says and asks while a new list agrees with
@@ -218,6 +223,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   const show = useCallback(
     (answer: Answer, id: number) => {
       if (id !== latest.current) return false;
+      // What the last Retry found is said about the answer before this one.
+      setRechecked("");
       if (answer.kind === "roster") follow(answer.roster);
       land();
       switch (answer.kind) {
@@ -240,7 +247,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
         }
         case "access-failed":
         case "unavailable":
-          setView((v) => failed(v, answer.kind));
+          setView(failed(viewNow.current, answer.kind));
           break;
         case "signed-out":
         case "denied":
@@ -254,7 +261,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
       }
       return true;
     },
-    [follow, followRecap, forgetRecap, hold, land, say, setAdded, setSaid],
+    [follow, followRecap, forgetRecap, hold, land, say, setAdded, setSaid, setView, viewNow],
   );
 
   const rosterRead = useLatestRead();
@@ -294,7 +301,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
 
   const trouble = troubleOf(view);
   // The list on screen may be out of date, so every change waits.
-  const stale = view.kind === "roster" && !!trouble;
+  const stale = isStale(view);
 
   // The notice comes into view from its start as it arrives, unless all of it
   // already shows, since the Owner may be far down the list, where the
@@ -315,13 +322,13 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     const kind = trouble.kind;
     const quiet = stale && !doubted.current;
     waiting.current = true;
-    setView((v) => troubled(v, { kind, retrying: true }));
+    setView(troubled(viewNow.current, { kind, retrying: true }));
     setRechecked("");
     const { answer, on } = await load();
     done();
     if (!on) return;
     if (answer.kind === kind) {
-      setView((v) => troubled(v, { kind, retrying: false, retried: true }));
+      setView(troubled(viewNow.current, { kind, retrying: false, retried: true }));
       requestAnimationFrame(() => setRechecked(stillWords(kind)));
     } else if (answer.kind === "roster" && quiet) {
       requestAnimationFrame(() => setRechecked(READ_AGAIN));
@@ -329,12 +336,14 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   };
 
   // begin makes p the one change on its way, unless one already is or the
-  // list may be out of date. Every control waits for it, no read starts until
-  // it is done, and a read already on its way is dropped when it answers, so
-  // no list replaces the one the change is about. It ends what the last
-  // change said. The question p answers stays open; any other closes.
+  // list may be out of date, as of now: a press may be answered after the
+  // read that failed, from a render before it. Every control waits for it,
+  // no read starts until it is done, and a read already on its way is dropped
+  // when it answers, so no list replaces the one the change is about. It ends
+  // what the last change said. The question p answers stays open; any other
+  // closes.
   const begin = (p: Waiting) => {
-    if (waiting.current || stale) return false;
+    if (waiting.current || isStale(viewNow.current)) return false;
     waiting.current = true;
     latest.current++;
     rosterRead.cancel();
@@ -396,15 +405,22 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
 
   // recapFor answers the recap's group for a question about m. The writer and
   // Foundry Admins can save and publish at any time, so when m may be one the
-  // group is read again first, as the one thing on its way.
+  // group is read again first, as the one thing on its way. A read of the
+  // Members may fail meanwhile, so what follows asks begin or ask.
   const recapFor = async (m: Member, tool?: string): Promise<Group | null> => {
     const known = recap.group ?? null;
-    if (waiting.current || !mayWrite(known, m)) return known;
+    if (waiting.current || isStale(viewNow.current) || !mayWrite(known, m)) return known;
     waiting.current = true;
     setPending({ kind: "look", email: m.email, tool });
     const got = await recap.read();
     end();
     return got;
+  };
+
+  // ask opens a row's question, or closes it. None opens over a list that
+  // may be out of date, since its answer would wait.
+  const ask = (a: Asking | null) => {
+    if (!a || !isStale(viewNow.current)) setAsking(a);
   };
 
   // saveGroup saves the recap's group as the one change on its way. A save
@@ -493,7 +509,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
       return;
     }
     const text = inviteOutcome(email, code, listed(email), emailed);
-    if (a) setAdded({ ...a, text });
+    if (a) setAdded({ ...a, text, waits: isStale(viewNow.current) });
     else say(email, text, false);
   };
 
@@ -533,6 +549,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
         (invitedWithoutPlayer(tools, player, allowlist, code) ? <OnMinecraftAdmin lead={ALLOWLIST_NEEDED} linked /> : undefined),
       invite: code === "" ? inviteText(window.location.origin, email) : undefined,
       invitee: code === "" ? email : undefined,
+      waits: isStale(viewNow.current),
     });
     // A name the allowlist didn't take is asked for again in their row, as
     // it was typed; Invite a Member says what went wrong.
@@ -641,7 +658,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
               pending={held}
               asking={asking}
               recap={recap.group ?? null}
-              said={said}
+              said={shownOver(view, said)}
               invited={added?.invitee}
               selected={selected}
               listLine={listLine}
@@ -649,7 +666,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
               inviters={inviters.current}
               question={question}
               onGrant={(m, tool, granted) => void grant(m, tool, granted)}
-              onAsk={setAsking}
+              onAsk={ask}
               onRecap={recapFor}
               onRemove={(m) => void remove(m)}
               onSignOut={(m, self) => void signOut(m, self)}
@@ -662,7 +679,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
                 roster={view.roster}
                 pending={held}
                 draft={draft}
-                added={added}
+                added={shownOver(view, added)}
                 allowlist={allowlist}
                 selected={selected === ADDED}
                 onDraft={setDraft}
