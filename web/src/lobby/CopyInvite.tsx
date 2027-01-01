@@ -60,14 +60,20 @@ export function CopyInvite({
     selection.addRange(range);
   }, [selected]);
 
+  // After another press here, this place says nothing for a frame, so that
+  // the same words are read out again when they come back.
+  const [hushed, setHushed] = useState(false);
+  useEffect(() => {
+    if (!hushed) return;
+    const frame = requestAnimationFrame(() => setHushed(false));
+    return () => cancelAnimationFrame(frame);
+  }, [hushed]);
+
   const copy = async () => {
-    const again = selected || copied;
+    if (selected || copied) setHushed(true);
     setCopied(false);
     onCopy("pressed");
     const { outcome } = await deliverTell(text, "copy", browserEnv());
-    // What this place said is cleared above. When it is about to say it
-    // again, a frame passes first, so the same words are read out again.
-    if (again) await new Promise((next) => requestAnimationFrame(next));
     const done = outcome.kind === "copied";
     setCopied(done);
     onCopy(done ? "copied" : "failed");
@@ -90,7 +96,7 @@ export function CopyInvite({
       {/* The button's "Copied" is what shows, so "Invite copied." is read
           out and takes no room. */}
       <p role="status" className={copied ? "visually-hidden" : undefined}>
-        {copied ? "Invite copied." : selected ? COPY_FAILED : ""}
+        {hushed ? "" : copied ? "Invite copied." : selected ? COPY_FAILED : ""}
       </p>
     </div>
   );
