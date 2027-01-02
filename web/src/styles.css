@@ -6533,7 +6533,7 @@ label.soccer-game {
   }
 
   .la-tool-noted > .la-note {
-    margin-left: 1.75rem;
+    margin-inline-start: 1.75rem;
   }
 }
 
