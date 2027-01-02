@@ -102,7 +102,11 @@ export const staysTicked = (tool: string, by: string) => `${tool} comes with ${b
 
 // Let's Plan Soccer is public (ALWAYS_SHOWN in tools.ts), so its grant opens
 // nothing: it is what a Member's remembered teams and connected calendar need.
-const PUBLIC_TOOL = "soccer";
+export const PUBLIC_TOOL = "soccer";
+
+// The note under its box, which stands among boxes that decide who can open
+// a Cabinet.
+export const PUBLIC_NOTE = "Everyone can open it. This adds remembered teams and a connected calendar.";
 
 // The Tool whose players join through the Minecraft allowlist.
 export const MINECRAFT = "minecraft";

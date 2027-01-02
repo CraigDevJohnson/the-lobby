@@ -34,6 +34,7 @@ import {
   parseRoster,
   playerLabel,
   playerMayStay,
+  PUBLIC_NOTE,
   readAnswer,
   removable,
   removeOutcome,
@@ -784,6 +785,86 @@ const membersCard = async () => {
 
 // What the last change said, which opens the row it is about.
 const saidOf = (email: string): Said => ({ email, text: "Said.", focus: false, seen: null });
+
+// The markup's texts, in the order they are read.
+const textsIn = (html: string) => html.split(/<[^>]*>/).filter(Boolean);
+
+// Each box by its whole name, with the texts that describe it to assistive
+// technology. An id that a box names must be in the markup once.
+const boxesIn = (html: string) =>
+  [...html.matchAll(/<label[^>]*><input type="checkbox"([^>]*)\/>([^<]*)<\/label>/g)].map(([, attributes, name]) => {
+    const ids = /aria-describedby="([^"]*)"/.exec(attributes!)?.[1]!.split(" ") ?? [];
+    const texts = ids.map((id) => {
+      const [, after, ...again] = html.split(` id="${id}"`);
+      assert.ok(after && again.length === 0, `${name} names ${id}, which is there once`);
+      return textsIn(`<${after}`)[0];
+    });
+    return [name, ...texts];
+  });
+
+test("a note under the Let's Plan Soccer box says what it adds, in the invite and in an open row", async () => {
+  assert.equal(PUBLIC_NOTE, "Everyone can open it. This adds remembered teams and a connected calendar.");
+  const { Invite } = await load<typeof import("./Invite.tsx")>("/Invite.tsx");
+  const invite = renderToStaticMarkup(
+    createElement(Invite, {
+      roster: { you: "owner@example.com", members: [], sendsEmail: false },
+      pending: null,
+      draft: { email: "", ticked: [], edition: "java", name: "" },
+      added: null,
+      allowlist: false,
+      selected: false,
+      result: { current: null },
+      onDraft() {},
+      onAdd: async () => false,
+      onTyped() {},
+      onEmail() {},
+      onCopy() {},
+    }),
+  );
+  const card = await membersCard();
+  const roster = { you: "owner@example.com", members: [member({ email: KID, tools: ["soccer"], devices: 1 })], sendsEmail: false };
+  for (const html of [invite, card(roster, { said: saidOf(KID) })]) {
+    const texts = textsIn(html);
+    const at = texts.indexOf(PUBLIC_NOTE);
+    assert.deepEqual(texts.slice(at - 1, at + 2), ["Let’s Plan Soccer", PUBLIC_NOTE, "Minecraft"]);
+    assert.equal(texts.lastIndexOf(PUBLIC_NOTE), at);
+    // Outside every label, so the box keeps its name.
+    assert.ok(html.replace(/<label[\s\S]*?<\/label>/g, "").includes(PUBLIC_NOTE));
+    assert.match(html, />Let’s Plan Soccer<\/label>/);
+  }
+
+  const closed = textsIn(card(roster));
+  assert.ok(!closed.includes(PUBLIC_NOTE));
+  assert.ok(closed.includes("Cabinets: Let’s Plan Soccer."));
+});
+
+test("the note describes the Let's Plan Soccer box alone, and a locked box keeps its own", async () => {
+  const { ToolBoxes } = await load<typeof import("./parts.tsx")>("/parts.tsx");
+  const boxes = (held: string[]) =>
+    boxesIn(renderToStaticMarkup(createElement(ToolBoxes, { checked: (id) => held.includes(id), busy: false, onToggle() {} })));
+  const soccer = ["Let’s Plan Soccer", PUBLIC_NOTE];
+  const admin = [["Foundry Admin"], ["Minecraft Admin"]];
+  assert.deepEqual(boxes([]), [["Foundry"], soccer, ["Minecraft"], ["Wish Lists"], ...admin]);
+  assert.deepEqual(boxes(["soccer", "minecraft", "minecraft-admin"]), [
+    ["Foundry"],
+    soccer,
+    ["Minecraft", "Minecraft comes with Minecraft Admin, so it stays ticked."],
+    ["Wish Lists"],
+    ...admin,
+  ]);
+});
+
+test("each open row's Let's Plan Soccer box has a note of its own", async () => {
+  const card = await membersCard();
+  const members = [member({ email: "owner@example.com", devices: 2 }), member({ email: KID, devices: 1 })];
+  const html = card(
+    { you: "owner@example.com", members, sendsEmail: false },
+    { said: saidOf(KID), asking: { kind: "sign-out", email: "owner@example.com" } },
+  );
+  const soccer = ["Let’s Plan Soccer", PUBLIC_NOTE];
+  assert.deepEqual(boxesIn(html).filter(([name]) => name === soccer[0]), [soccer, soccer]);
+  assert.equal(textsIn(html).filter((text) => text === PUBLIC_NOTE).length, 2);
+});
 
 test("a closed row says what the Member can open and what they hold, and its one control is Change access", async () => {
   const card = await membersCard();

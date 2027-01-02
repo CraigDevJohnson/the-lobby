@@ -1,7 +1,7 @@
 import { useId, type ReactNode, type Ref } from "react";
 import { EDITION, type Edition } from "../minecraft/adminTools";
 import { includedBy, TOOLS } from "../tools";
-import { MINECRAFT, playerLabel, staysTicked, toolGroups, type Roster } from "./members";
+import { MINECRAFT, playerLabel, PUBLIC_NOTE, PUBLIC_TOOL, staysTicked, toolGroups, type Roster } from "./members";
 
 // The pieces Lobby Admin's Members and Invite a Member share.
 
@@ -45,7 +45,7 @@ export function OnMinecraftAdmin({ lead, linked }: { lead: string; linked: boole
 
 // The same groups of boxes appear in a Member's row and in the invite.
 // A ticked Tool that comes with another one ticked can't be unticked, and a
-// line under its section says why.
+// line under its section says why. The public Tool has a note under its box.
 export function ToolBoxes({
   who,
   checked,
@@ -77,14 +77,16 @@ export function ToolBoxes({
         {g.tools.map((t) => {
           const on = checked(t.id);
           const locked = lockedBy(t.id) !== undefined;
-          return (
+          const noted = t.id === PUBLIC_TOOL;
+          const describedBy = [noted && `${notes}-public`, locked && `${notes}-${t.id}`].filter(Boolean).join(" ");
+          const label = (
             <label key={t.id} className="la-tool" data-locked={locked || undefined}>
               <input
                 ref={box?.(t.id)}
                 type="checkbox"
                 checked={on}
                 aria-disabled={busy || locked || undefined}
-                aria-describedby={locked ? `${notes}-${t.id}` : undefined}
+                aria-describedby={describedBy || undefined}
                 data-busy={sending === t.id || undefined}
                 onChange={() => {
                   if (!busy && !locked) onToggle(t.id, !on);
@@ -92,6 +94,15 @@ export function ToolBoxes({
               />
               {t.name}
             </label>
+          );
+          if (!noted) return label;
+          return (
+            <div key={t.id} className="la-tool-noted">
+              {label}
+              <p id={`${notes}-public`} className="la-note">
+                {PUBLIC_NOTE}
+              </p>
+            </div>
           );
         })}
         {g.tools.map((t) => {
