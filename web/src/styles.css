@@ -6511,10 +6511,29 @@ label.soccer-game {
   cursor: pointer;
 }
 
-/* Two of the longest word, Minecraft, with their boxes and the gap. */
+/* A box with a note under it has a line of its section to itself. */
+.la-tool-noted {
+  display: grid;
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  justify-items: start;
+  min-width: 0;
+}
+
+.la-tool-noted > .la-note {
+  margin: 0 0 0.5rem;
+  text-wrap: pretty;
+}
+
+/* Two of the longest word, Minecraft, with their boxes and the gap. A note
+   under a box lines up with the box's name. */
 @container (min-width: 14rem) {
   .la-tool-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .la-tool-noted > .la-note {
+    margin-inline-start: 1.75rem;
   }
 }
 
