@@ -1352,8 +1352,8 @@ async function fit(bench) {
   const unlimited = seen.filter((view) => WINDOWS.some(([width]) => width === view.width) && !["welcome", "signed-out"].includes(view.page) && !(limitOf(view) > 0 && view.header.height > 0));
   bench.is("fit: control, every other page shows a header with a limit", !unlimited.length, unlimited.map(({ page, who, size, header }) => `${page} as a ${who} at ${size}: ${header ? `${header.kind}, ${header.height} px` : "no header"}`));
   const lit = seen.filter(({ who }) => who === LIGHTS);
-  const without = lit.filter(({ header }) => !["Pause lights", "Manage Lobby"].every((name) => header?.controls.includes(name)));
-  bench.is("fit: control, The VIP Lobby's header was measured with Pause lights and Manage Lobby", lit.length === WINDOWS.length * TEXTS.length && !without.length, [`${lit.length} sizes`, ...without.map(({ size, header }) => `${size}: ${header?.controls}`)]);
+  const without = lit.filter(({ header }) => !["Pause lights", "Manage Lobby", "Your devices", "Sign out"].every((name) => header?.controls.includes(name)));
+  bench.is("fit: control, The VIP Lobby's header was measured with Pause lights, Manage Lobby, Your devices and Sign out", lit.length === WINDOWS.length * TEXTS.length && !without.length, [`${lit.length} sizes`, ...without.map(({ size, header }) => `${size}: ${header?.controls}`)]);
   for (const view of seen) {
     const { at, who, size, faults, header } = view;
     bench.is(`fit: ${at} as a ${who} fits ${size}`, !faults.length, faults.join("; "));
