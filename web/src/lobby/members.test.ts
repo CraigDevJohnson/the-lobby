@@ -152,7 +152,7 @@ test("inviteOutcome says whether the invite went again, and what to do when it d
   assert.match(inviteOutcome(kid, "no_email", true), /doesn’t send email/);
   // An answer that never came may still have sent it, and the list can't tell.
   const unsure = "We couldn’t tell whether the invite to kid@example.com was sent.";
-  const p: Pending = { kind: "invite", email: kid };
+  const p: Pending = { kind: "invite", email: kid, added: false };
   assert.equal(inviteOutcome(kid, "unavailable", true), `${unsure} If you email it again, they may get it twice.`);
   assert.equal(doubtNote(p), unsure);
   assert.equal(checkedNote(p), `${unsure} If you email it again, they may get it twice.`);
@@ -328,7 +328,7 @@ test("a row's summary names what the Member can open, in the boxes' order, and l
   for (const [tools, line] of LINES) assert.equal(accessLine(member({ tools })), line);
 });
 
-const QUIET: RowNews = { pending: null, invited: undefined, asking: null, said: null, selected: null };
+const QUIET: RowNews = { pending: null, asking: null, said: null, selected: null };
 const NOBODY: ReadonlySet<string> = new Set();
 
 test("a row is closed until the Owner opens it or it has something to say, and can't close while it asks or its own change is on its way", () => {
@@ -344,7 +344,7 @@ test("a row is closed until the Owner opens it or it has something to say, and c
     { kind: "remove", email: KID },
     { kind: "sign-out", email: KID, self: false },
     { kind: "allowlist", email: KID },
-    { kind: "invite", email: KID },
+    { kind: "invite", email: KID, added: false },
     { kind: "look", email: KID, tool: "foundry" },
   ];
   for (const pending of own) assert.equal(state({ pending }), "locked", pending.kind);
@@ -360,9 +360,9 @@ test("a row is closed until the Owner opens it or it has something to say, and c
     { selected: other },
     { selected: ADDED },
     // Invite a Member's own changes: an add, and an invite emailed from the
-    // add's result while it shows this Member's invite.
+    // add's result, whether or not that result still shows.
     { pending: { kind: "add", email: KID } },
-    { pending: { kind: "invite", email: KID }, invited: KID },
+    { pending: { kind: "invite", email: KID, added: true } },
   ];
   for (const news of elsewhere) {
     assert.equal(state(news), "closed");
@@ -372,7 +372,7 @@ test("a row is closed until the Owner opens it or it has something to say, and c
 
 test("a row that something opened stays open after that ends, until the Owner closes it", () => {
   const roster: Roster = { you: "owner@example.com", members: [member({ email: "owner@example.com" }), member({})], sendsEmail: false };
-  const news: Partial<RowNews>[] = [{ asking: { email: KID } }, { said: { email: KID } }, { selected: KID }, { pending: { kind: "invite", email: KID } }];
+  const news: Partial<RowNews>[] = [{ asking: { email: KID } }, { said: { email: KID } }, { selected: KID }, { pending: { kind: "invite", email: KID, added: false } }];
   for (const each of news) {
     const opened = openedBy(NOBODY, roster, { ...QUIET, ...each });
     const after = openedBy(opened, roster, QUIET);
@@ -380,10 +380,8 @@ test("a row that something opened stays open after that ends, until the Owner cl
     assert.equal(rowState("owner@example.com", after, QUIET), "closed");
   }
   assert.equal(openedBy(NOBODY, roster, QUIET), NOBODY);
-  // An invite emailed from the add's result opens no row, then or after.
-  assert.equal(openedBy(NOBODY, roster, { ...QUIET, pending: { kind: "invite", email: KID }, invited: KID }), NOBODY);
-  // Emailed from their row while the result shows someone else's invite, it does.
-  assert.equal(rowState(KID, NOBODY, { ...QUIET, pending: { kind: "invite", email: KID }, invited: "ada@example.com" }), "locked");
+  // An invite emailed from the add's result opens no row while it is on its way.
+  assert.equal(openedBy(NOBODY, roster, { ...QUIET, pending: { kind: "invite", email: KID, added: true } }), NOBODY);
 
   // Invited again after they were removed, or while that removal is being
   // finished, they come back closed.

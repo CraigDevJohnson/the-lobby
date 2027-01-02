@@ -34,8 +34,9 @@ export type Pending =
   | { kind: "add"; email: string }
   // A row's player on its way to the allowlist.
   | { kind: "allowlist"; email: string }
-  // An invite on its way to a Member again.
-  | { kind: "invite"; email: string };
+  // An invite on its way to a Member again. added: Email invite was pressed
+  // in the add's result, not in their row.
+  | { kind: "invite"; email: string; added: boolean };
 
 // The one thing that every control waits for: a change to the Members on its
 // way, the recap's group being saved, or the recap being read again before a
@@ -240,9 +241,6 @@ export function selectedAfter(selected: string | null, place: string, step: Copy
 // What the page says and asks of its rows, each about the Member it names.
 export type RowNews = {
   pending: Waiting | null;
-  // The Member whose invite the add's result shows. Emailing it from there
-  // is Invite a Member's change and is answered there, not in their row.
-  invited: string | undefined;
   asking: { email: string } | null;
   said: { email: string } | null;
   // The place whose invite line is selected (selectedAfter).
@@ -255,17 +253,17 @@ export type RowState = "closed" | "open" | "locked";
 
 // rowState is the state of the row of a Member with boxes. opened holds the
 // rows that stay open until the Owner closes them (openedBy).
-export function rowState(email: string, opened: ReadonlySet<string>, news: RowNews): RowState {
-  const { asking, said, selected } = news;
-  if (asking?.email === email || ownChange(email, news)) return "locked";
+export function rowState(email: string, opened: ReadonlySet<string>, { pending, asking, said, selected }: RowNews): RowState {
+  if (asking?.email === email || ownChange(email, pending)) return "locked";
   return opened.has(email) || said?.email === email || selected === email ? "open" : "closed";
 }
 
 // ownChange is whether the change on its way began in email's row. An add,
-// and an invite emailed from the add's result, began in Invite a Member.
-function ownChange(email: string, { pending, invited }: RowNews): boolean {
+// and an invite emailed from the add's result, began in Invite a Member, and
+// stay its own when that result goes while they are on their way.
+function ownChange(email: string, pending: Waiting | null): boolean {
   if (!pending || !("email" in pending) || pending.email !== email) return false;
-  return pending.kind !== "add" && !(pending.kind === "invite" && invited === email);
+  return pending.kind !== "add" && !(pending.kind === "invite" && pending.added);
 }
 
 // openedBy adds to opened every row that news opens, so a row stays open

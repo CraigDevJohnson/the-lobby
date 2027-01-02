@@ -545,7 +545,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   const emailAgain = async (email: string) => {
     const result = () => (addedNow.current?.invitee === email ? addedNow.current : null);
     let emailed: InviteEmail | undefined;
-    const code = await change({ kind: "invite", email }, async () => {
+    const code = await change({ kind: "invite", email, added: !!result() }, async () => {
       const a = result();
       // Said first, so the same outcome is read out again after it.
       if (a) setAdded({ ...a, text: `Emailing the invite to ${email}…` });

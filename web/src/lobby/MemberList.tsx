@@ -121,7 +121,7 @@ export function Members({
 }) {
   const busy = pending !== null || undefined;
   // The Members whose rows stay open until Change access closes them.
-  const news = { pending, invited, asking, said, selected };
+  const news = { pending, asking, said, selected };
   const [held, setOpened] = useState<ReadonlySet<string>>(new Set());
   const opened = openedBy(held, roster, news);
   if (opened !== held) setOpened(opened);
