@@ -930,6 +930,14 @@ a:hover {
     min-height: 44px;
   }
 
+  /* The rows touch and the first one starts 4px from the top of the window,
+     so the ring stays within 4px and shows over the control beside it. */
+  :is(.lobby-header, .page-header) :is(a, button):focus-visible {
+    position: relative;
+    z-index: 1;
+    outline-offset: 1px;
+  }
+
   /* The VIP Lobby, at the gutter's narrowest, still fits a 320 px window
      with doubled text. */
   .identity-compact {
@@ -960,6 +968,7 @@ a:hover {
     min-width: 44px;
     padding: 0;
     border: 0;
+    border-radius: 6px;
     background: none;
     color: inherit;
     text-decoration: underline;
