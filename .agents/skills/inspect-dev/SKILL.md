@@ -68,7 +68,7 @@ Two sizes are used: desktop at 1280 by 900 px and phone at 390 by 844 px.
 
 ## The pass
 
-Do the steps in order. Each says what to look for. Keep a note of each step's result as you go. Do steps 1 to 5 in a window wider than 768 px, such as 1280 by 900. In a narrower one the header doesn't show `Back to Cabinets`, and its name, `The VIP Lobby`, leads to `/vip`.
+Do the steps in order. Each says what to look for. Keep a note of each step's result as you go. Do steps 1 to 4 in a window wider than 768 px, such as 1280 by 900. Step 5 names its own sizes. At 768 px and narrower the header doesn't show `Back to Cabinets`, and its name, `The VIP Lobby`, leads to `/vip`.
 
 ### 1. Visitor
 
