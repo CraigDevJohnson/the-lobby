@@ -134,7 +134,7 @@ A check Craig asks for can go further in a Cabinet, under the same rule: only wh
 ### 6. Lobby Admin without a grant
 
 1. Open `/lobby/admin`.
-2. Look for the alert `You don't have access to Lobby Admin.`, no list of Members, and the header's `Back to Cabinets`.
+2. Look for the alert `You don't have access to Lobby Admin.`, no list of Members, and the header's way back to `/vip`. At the phone size that is its name, `The VIP Lobby`, and `Back to Cabinets` isn't shown. At the desktop size it is `Back to Cabinets`.
 3. Any request the page sent under `/api/lobby` answered `403`. A `200` there is a `failed` pass, and a serious one: say so first.
 
 The page names the address that is signed in. Keep no screenshot of it.
