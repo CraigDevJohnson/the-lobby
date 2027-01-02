@@ -91,8 +91,14 @@ test("a box that shows whole leaves the page where it is", () => {
   assert.deepEqual(moves, []);
 });
 
-test("a box taller than the window shows from its start, in one jump", () => {
+test("a box taller than the window shows from its start, with the room it asked for over it", () => {
   const { el, moves } = page({ top: 700, bottom: 1317 });
   showWhole(el, 0.75);
-  assert.deepEqual(moves, [["into view", { block: "start", behavior: "instant" }]]);
+  assert.deepEqual(moves, [
+    ["into view", { block: "start", behavior: "instant" }],
+    ["by", { top: -12, behavior: "instant" }],
+  ]);
+  const plain = page({ top: 700, bottom: 1341 });
+  showWhole(plain.el);
+  assert.deepEqual(plain.moves, [["into view", { block: "start", behavior: "instant" }]]);
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLatestRead } from "../useLatestRead";
 import { changePlayer, playerOutcome, type Player } from "../minecraft/adminTools";
-import { useFocusNext } from "../minecraft/focusNext";
+import { ROOM, useFocusNext, useShowNext } from "../minecraft/focusNext";
 import { DeniedHelp } from "../DeniedHelp";
 import { SignOut } from "../SignOut";
 import { ToolFooter } from "../ToolChrome";
@@ -148,7 +148,13 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   const rowLines = useRef(new Map<string, HTMLParagraphElement>());
   const inviters = useRef(new Map<string, HTMLDivElement>());
   const question = useRef<HTMLDivElement>(null);
+  const result = useRef<HTMLDivElement>(null);
   const focusNext = useFocusNext();
+  // A row's question as it opens, and the result of an add that worked, each
+  // come into view whole (#519): on a phone a question's answers opened under
+  // the window, and a new Member's row pushed the add's result down the page.
+  // It is asked for after any focus has moved, so it is what the window shows.
+  const showNext = useShowNext(ROOM);
   const recap = useGroup(OWNER);
   const { follow: followRecap, forget: forgetRecap } = recap;
 
@@ -451,6 +457,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
       a?.kind === "allowlist" && open?.kind === "allowlist" && open.email === a.email && viewNow.current.kind === "roster";
     if (a && !typed && !isCurrent(viewNow.current)) return false;
     setAsking(a);
+    if (a && !typed) showNext(() => question.current);
     return true;
   };
 
@@ -480,7 +487,10 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     const text = grantOutcome(m.email, tool, granted, code, listed(m.email), along && toolName(along));
     const asks = asksForPlayer(tool, granted, along, allowlist, code);
     say(m.email, outcome(text, p, m, code), asked, asks);
-    if (asks) setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
+    if (asks) {
+      setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
+      showNext(() => question.current);
+    }
   };
 
   // putOnAllowlist sends a Member's player to the allowlist, as the one
@@ -588,8 +598,10 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
       waits: isStale(viewNow.current),
     });
     // A name the allowlist didn't take is asked for again in their row, as
-    // it was typed; Invite a Member says what went wrong.
+    // it was typed; Invite a Member says what went wrong. The result is what
+    // comes into view, not that question.
     if (code === "" && refused && player) setAsking({ kind: "allowlist", email, ...NO_DRAFT, ...player });
+    if (code === "") showNext(() => result.current);
     return code === "";
   };
 
@@ -718,6 +730,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
                 added={addedOver(view, added)}
                 allowlist={allowlist}
                 selected={selected === ADDED}
+                result={result}
                 onDraft={setDraft}
                 onCopy={(step) => copying(ADDED, step)}
                 onAdd={add}

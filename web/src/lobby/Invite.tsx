@@ -1,7 +1,6 @@
 import { AdminIcon } from "../AdminIcon";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
-import { ROOM, showWhole } from "../minecraft/focusNext";
 import { emailProblem, MINECRAFT, type CopyStep, type Roster, type Waiting } from "./members";
 import { withIncluded } from "../tools";
 import { CopyInvite, EmailInvite } from "./CopyInvite";
@@ -25,6 +24,7 @@ export function Invite({
   added,
   allowlist,
   selected,
+  result,
   onDraft,
   onAdd,
   onTyped,
@@ -38,6 +38,8 @@ export function Invite({
   allowlist: boolean;
   // Whether the add's result is the place whose invite line is selected.
   selected: boolean;
+  // The add's result, which the page brings into view after an add.
+  result: React.RefObject<HTMLDivElement | null>;
   onDraft: (d: InviteDraft) => void;
   onAdd: (email: string, tools: string[], player?: Player) => Promise<boolean>;
   onTyped: () => void;
@@ -54,19 +56,10 @@ export function Invite({
   const field = useId();
   const addressField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
-  const result = useRef<HTMLDivElement>(null);
   const adding = pending?.kind === "add";
   // The player is asked for, and sent, only while Minecraft is ticked.
   const asking = allowlist && tools.includes(MINECRAFT);
   const row = added?.listed ? rowOf(roster, added.listed) : undefined;
-
-  // A new Member's row opens over the form while the cards stack, and pushes
-  // the result down the page. So the result of an add that worked comes into
-  // view whole, with its invite and Copy invite. Focus stays on Add Member.
-  const invite = added?.invite;
-  useLayoutEffect(() => {
-    if (invite && result.current) showWhole(result.current, ROOM);
-  }, [invite]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

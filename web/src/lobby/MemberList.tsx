@@ -1,7 +1,7 @@
 import { AdminIcon } from "../AdminIcon";
-import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
-import { register, ROOM, showWhole, useFocusNext } from "../minecraft/focusNext";
+import { register, useFocusNext } from "../minecraft/focusNext";
 import { Confirm } from "../Confirm";
 import { TOOLS } from "../tools";
 import {
@@ -94,7 +94,8 @@ export function Members({
   // The rows' invite buttons, each row's in its box, so the page can tell
   // which has focus.
   inviters: Map<string, HTMLDivElement>;
-  // The open question, so the page can tell whether focus is in it.
+  // The open question, so the page can tell whether focus is in it, and
+  // bring it into view.
   question: React.RefObject<HTMLDivElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
   // Answers whether the question opened, or closed.
@@ -116,22 +117,15 @@ export function Members({
   const focusNext = useFocusNext();
   const asker = (a: Asks) => `${a.kind} ${a.email}`;
 
-  // A question comes into view whole as it opens, its answers or its fields
-  // and buttons included. Focus brings in only the line it lands on, and the
-  // player's question takes no focus. It runs after the focus above has moved.
-  const open = asking && `${asking.kind} ${asking.email}`;
-  useLayoutEffect(() => {
-    if (open && questionRef.current) showWhole(questionRef.current, ROOM);
-  }, [open, questionRef]);
-
   // Remove and the sign-outs ask first, and the question takes focus; the
   // safe answer, or Escape, puts it back on the button that asked. A question
   // that a tick asked puts it back on that Tool's box. Where that control has
   // gone, it goes to the row's address line (row i), which is there while the
-  // row is.
+  // row is. The page brings the whole question into view (onAsk), so focus
+  // moves nothing itself.
   const ask = (a: Asks) => {
     if (pending) return;
-    if (onAsk(a)) focusNext(() => questionLine.current);
+    if (onAsk(a)) focusNext(() => questionLine.current, (line) => line.focus({ preventScroll: true }));
   };
 
   // Remove, and the tick that takes Foundry, ask about the recap as the site

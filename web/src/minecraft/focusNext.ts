@@ -19,7 +19,7 @@ export const ROOM = 0.75;
 // clear of the page's scroll padding, the box's scroll margin and room rem
 // more. It starts from the first of starts that still fits with the box's
 // end (scrollToShow). A box taller than the window shows from the top of
-// tall.
+// tall, with the same room over it.
 export function showWhole(box: Element, room = 0, starts: Element[] = [], tall: Element = box) {
   const { top, bottom } = box.getBoundingClientRect();
   const root = document.documentElement;
@@ -30,8 +30,10 @@ export function showWhole(box: Element, room = 0, starts: Element[] = [], tall: 
     top: px(padding.scrollPaddingTop) + px(margin.scrollMarginTop) + gap,
     bottom: root.clientHeight - px(padding.scrollPaddingBottom) - px(margin.scrollMarginBottom) - gap,
   });
-  if (by === null) tall.scrollIntoView({ block: "start", behavior: "instant" });
-  else if (by) window.scrollBy({ top: by, behavior: "instant" });
+  if (by === null) {
+    tall.scrollIntoView({ block: "start", behavior: "instant" });
+    if (gap) window.scrollBy({ top: -gap, behavior: "instant" });
+  } else if (by) window.scrollBy({ top: by, behavior: "instant" });
 }
 
 export function focusAction(target: HTMLElement) {
@@ -55,6 +57,15 @@ export function useFocusNext() {
     else target.focus();
   }, [next]);
   return useCallback((find: FocusTarget, focus?: Focus) => setNext({ find, focus }), []);
+}
+
+// useShowNext brings what find returns into view whole (showWhole), in the
+// commit that renders the change it was asked with. The last ask in a commit
+// is the one that counts, so the page moves for one box. Call it after the
+// useFocusNext whose focus it must come after: effects run in that order.
+export function useShowNext(room = 0) {
+  const next = useFocusNext();
+  return useCallback((find: FocusTarget) => next(find, (box) => showWhole(box, room)), [next, room]);
 }
 
 function focusReplacement(target: HTMLElement) {
