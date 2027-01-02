@@ -38,7 +38,21 @@ const asks = (call) => `window.asked.filter((each) => each === ${JSON.stringify(
 // questions stand on a phone with larger text.
 async function answered(cdp, origin, session) {
   const page = await tab(cdp, origin, session, [1280, 900], `(${between})();`);
-  const press = (part, words) => page.read(`[...${part}.querySelectorAll("button, label")].find((each) => each.textContent.startsWith(${JSON.stringify(words)})).click()`);
+  const seen = { missed: [] };
+  // A press that finds no control would leave the check after it nothing to notice.
+  const press = async (part, words) => {
+    const found = await page.read(`(() => {
+      const control = [...${part}.querySelectorAll("button, label")].find((each) => each.textContent.startsWith(${JSON.stringify(words)}));
+      control?.click();
+      return Boolean(control);
+    })()`);
+    if (!found) seen.missed.push(words);
+  };
+  // The list loads with its rows closed, and the row keeps its boxes and actions from here on.
+  const openRow = async () => {
+    await press(ROW, "Change access");
+    await until(page, `${ROW}.querySelector("[type=checkbox]")`);
+  };
   const type = (name) =>
     page.read(`(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(${NAME}, ${JSON.stringify(name)});
@@ -46,10 +60,10 @@ async function answered(cdp, origin, session) {
     })()`);
   const turn = (turns) => page.read(`void Object.assign(window, { turns: ${JSON.stringify(turns)}, letGo: null })`);
   const letGo = () => page.read("window.letGo()");
-  const seen = {};
 
   await page.open("/lobby/admin");
   seen.there = (await until(page, says(CARD, "A card is published."))) && (await page.read(says(ROW, "Writes the Foundry recap.")));
+  await openRow();
 
   // A grant is on its way: the card's controls wait, and then the group is read again.
   await type("The Lantern Guild");
@@ -119,11 +133,44 @@ async function answered(cdp, origin, session) {
   await page.read(`${PLACE}.click()`);
   await press(CARD, "Save group");
   seen.stands.push(await asked(CARD));
+  await openRow();
   for (const control of ["Foundry", "Remove"]) {
     await press(ROW, control);
     seen.stands.push(await asked(ROW));
   }
   return seen;
+}
+
+// openRows opens these Members' rows at one size, as a person does, and says
+// what each row had to press before and after, which of it is lower than
+// 2.75rem, and how wide the page is.
+async function openRows(cdp, origin, session, emails, { width, height, text }) {
+  const page = await tab(cdp, origin, session, [width, height]);
+  await page.become({ text });
+  await page.open("/lobby/admin");
+  await until(page, 'document.querySelector(".la-member")');
+  const look = () =>
+    page.read(`(() => {
+      const root = document.documentElement;
+      const rem = parseFloat(getComputedStyle(root).fontSize);
+      const rows = ${JSON.stringify(emails)}.map((email) => {
+        const row = [...document.querySelectorAll(".la-member")].find((each) => each.textContent.includes(email));
+        return [...(row?.querySelectorAll("button, label") ?? [])].filter((each) => each.checkVisibility()).map((each) => ({
+          name: each.textContent.replace(email, "").trim(),
+          low: each.getBoundingClientRect().height < 2.75 * rem,
+        }));
+      });
+      return { width: root.scrollWidth, text: rem, rows: rows.map((row) => row.map(({ name }) => name)), low: rows.flat().filter(({ low }) => low).map(({ name }) => name) };
+    })()`);
+  const closed = await look();
+  for (const email of emails) {
+    const [change] = find(await page.tree(), { role: "button", name: `Change access for ${email}` });
+    if (change) await page.click(change);
+    await page.settle();
+  }
+  const open = await look();
+  await page.close();
+  return { size: `${width} by ${height} with ${text} px text`, fits: open.width === width, drawn: open.text === text, closed: closed.rows, open: open.rows, low: open.low, width: open.width };
 }
 
 async function sharedDraft(cdp, origin, session, saveAsWriter, revoke) {
@@ -166,4 +213,4 @@ async function sharedDraft(cdp, origin, session, saveAsWriter, revoke) {
   return seen;
 }
 
-module.exports = { answered, sharedDraft };
+module.exports = { answered, openRows, sharedDraft };

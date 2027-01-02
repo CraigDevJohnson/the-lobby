@@ -163,6 +163,7 @@ const MUTATIONS = [
   ["web/src/foundry/recap.ts", 'if (desk.save.kind !== "kept") return { ...next, save: { kind: "conflict" } };', "", "recap: the writer's save and the admin's unsaved words survive a conflict"],
   ["web/src/foundry/RecapSections.tsx", '{(writer.kind === "open" || writer.kind === "unread") && (', '{group.group !== null && (writer.kind === "open" || writer.kind === "unread") && (', "recap: a group failure leaves joining, Start and the draft alone"],
   ["web/src/foundry/recap.ts", "settings: !read.admin", "settings: false", "recap: a late group answer cannot restore the roster after admin access ends"],
+  [STYLES, ".la-acts {\n  display: flex;\n  flex-wrap: wrap;\n", ".la-acts {\n  display: flex;\n", "rows: an open row fits 320 by 640 with 32 px text"],
   // The build as it is without the groups, then with React in a file of its own.
   [GROUPS, "if (users.length === 1 && !users[0]!.isEntry) return null;", "if (users.length > 0) return null;", "first: /minecraft/admin waits for at most five files at once"],
   [GROUPS, '?.[1] ?? "index";', '?.[1] ?? "react";', "first: /minecraft/admin waits for at most five files at once"],

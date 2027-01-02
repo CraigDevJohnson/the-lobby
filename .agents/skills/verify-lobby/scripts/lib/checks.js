@@ -22,7 +22,7 @@ const { loadShift } = require("./shift");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
 const { panels, stays, holdSummary, holdGoal, shown, left, returned, until, privateWorlds, retryAccess, switchViews, lateWorld, lateRestore, keptCopies } = require("./waiting");
-const { answered, sharedDraft } = require("./recap");
+const { answered, openRows, sharedDraft } = require("./recap");
 const { busy } = require("./busy");
 const { alive, stop } = require("./processes");
 const { freePort } = require("./site");
@@ -1582,6 +1582,7 @@ async function recap(bench) {
 
   const seen = await answered(cdp, edge.url, owner);
   bench.is("recap: control, the card and the writer's row show the group, with a card published", seen.there, seen);
+  bench.is("recap: control, every press found its control", !seen.missed.length, seen);
   bench.is("recap: the card waits while a grant is on its way", seen.cardWaited, seen);
   bench.is("recap: the group is read again after a grant", seen.readsAfterGrant === 1, seen);
   bench.is("recap: the list waits while the card saves", seen.listWaited && seen.saved, seen);
@@ -1603,6 +1604,37 @@ async function recap(bench) {
   bench.is("recap: the writer's save and the admin's unsaved words survive a conflict", shared.conflict, shared);
   bench.is("recap: a group failure leaves joining, Start and the draft alone", shared.isolated, shared);
   bench.is("recap: a late group answer cannot restore the roster after admin access ends", shared.dropped, shared);
+}
+
+// ---- Lobby Admin's Member rows on a phone, once Change access opens them --------------
+
+// Rows load closed, so fit() measures none open. No one row offers every
+// control: Sign out everywhere needs a Member signed in on a device, and Copy
+// invite one who is not. Both hold all that the page offers, so each row also
+// has its longest summary and the lines under its boxes.
+async function rows(bench) {
+  const { edge, signedIn, invite } = await siteFor(bench);
+  const owner = await signedIn("owner@example.test", "lobby-admin");
+  const [here, away] = ["somebody.with.a.long.address@example.test", "somebody.else.with.a.long.address@example.test"];
+  const grants = ["soccer", "wish", "foundry-admin", "minecraft-admin"];
+  await signedIn(here, ...grants);
+  invite(away, ...grants);
+  const { cdp } = await launchBrowser(bench.work, path.join(bench.work, "browser.log"), ({ pid }) => bench.pids.push(pid));
+  bench.closing.push(() => cdp.close());
+
+  const sizes = WINDOWS.flatMap(([width, height]) => TEXTS.map((text) => ({ width, height, text })));
+  const seen = await Promise.all(sizes.map((size) => openRows(cdp, edge.url, owner, [here, away], size)));
+  const closed = ["Change access for"];
+  const boxes = ["Foundry", "Let’s Plan Soccer", "Minecraft", "Wish Lists", "Foundry Admin", "Minecraft Admin"];
+  const every = [
+    [...closed, ...boxes, "Sign out everywhere for", "Remove"],
+    [...closed, ...boxes, "Copy invite for", "Remove"],
+  ];
+  const off = seen.filter((each) => !each.drawn || !isDeepStrictEqual(each.closed, [closed, closed]) || !isDeepStrictEqual(each.open, every));
+  bench.is("rows: control, Change access opens each row to every control it offers", !off.length, off);
+  for (const { size, fits, width } of seen) bench.is(`rows: an open row fits ${size}`, fits, `the page is ${width} px wide`);
+  const low = seen.filter((each) => each.low.length).map((each) => `${each.size}: ${each.low}`);
+  bench.is("rows: an open row's controls are at least 2.75rem tall", !low.length, low.join("; "));
 }
 
 // The status card's "Keep it on for an hour", and its route as the page
@@ -2804,7 +2836,7 @@ async function front(bench) {
 }
 
 const SECTIONS = {
-  access, table, store, site, front, soccer, minecraft, foundry, helper, fit, shift, waiting, recap, controls, keepon, first, reads, refused, webkit,
+  access, table, store, site, front, soccer, minecraft, foundry, helper, fit, shift, waiting, recap, rows, controls, keepon, first, reads, refused, webkit,
   busy: (bench) => busy(bench, { ask, cookie, edgeFor, siteFor, aim, madeUp }),
 };
 
