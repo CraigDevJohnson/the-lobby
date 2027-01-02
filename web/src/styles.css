@@ -532,21 +532,6 @@ a:hover {
   padding-block: 0.5rem;
 }
 
-@media (max-width: 45rem) {
-  .page-header-inner {
-    flex-wrap: wrap;
-    row-gap: 0.5rem;
-    padding-block: 0.5rem;
-  }
-
-  /* The VIP Lobby, at the gutter's narrowest, still fits a 320 px window
-     with doubled text. */
-  .identity-compact {
-    font-size: min(1.375rem, 13vw);
-    white-space: nowrap;
-  }
-}
-
 .quiet-button {
   min-height: 2.75rem;
   padding: 0.4rem 1.25rem;
@@ -908,12 +893,6 @@ a:hover {
   margin-inline: auto 0.5rem;
 }
 
-@media (max-width: 45rem) {
-  .lobby-lights {
-    margin-right: 0;
-  }
-}
-
 /* The name fills its row here, so the control starts the next one. */
 @media (max-width: 22rem) {
   .lobby-lights {
@@ -931,6 +910,67 @@ a:hover {
 .lobby-cabinet .lobby-header :focus-visible,
 .lobby-cabinet .lobby-footer :focus-visible {
   outline-color: var(--custard);
+}
+
+/* ---------- Every header on a phone: the name, then the account controls,
+   in 44px rows that wrap. The rows are in px because a finger needs the same
+   room at any text size. The words still grow. `lobby-verify guards` holds
+   the header to its height (fit.js). ---------- */
+
+@media (max-width: 48rem) {
+  .lobby-header-inner,
+  .page-header-inner {
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    min-height: 0;
+    padding-block: 0.25rem;
+  }
+
+  :is(.lobby-header, .page-header) :is(a, button) {
+    min-height: 44px;
+  }
+
+  /* The VIP Lobby, at the gutter's narrowest, still fits a 320 px window
+     with doubled text. */
+  .identity-compact {
+    font-size: min(1.375rem, 13vw);
+    white-space: nowrap;
+  }
+
+  /* The name leads to the same place. */
+  .page-header nav > .page-back {
+    display: none;
+  }
+
+  .lobby-lights {
+    margin-right: 0;
+    padding-block: 0;
+  }
+
+  :is(.lobby-header, .page-header) .signout {
+    column-gap: 0.75rem;
+  }
+
+  :is(.lobby-header, .page-header) .signout :is(a, button) {
+    font: 600 0.9375rem/1.5 var(--font-body);
+  }
+
+  /* Sign out reads as the links beside it do. */
+  :is(.lobby-header, .page-header) .signout .quiet-button {
+    min-width: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 0.09em;
+    text-underline-offset: 0.22em;
+  }
+
+  :is(.lobby-header, .page-header) .signout .quiet-button:hover {
+    background: none;
+    text-decoration-thickness: 0.14em;
+  }
 }
 
 .lobby-cabinet .lobby-main {
@@ -3375,38 +3415,15 @@ label.soccer-game {
    block-shaped marks and tiles, device glyphs and the stepped navy
    ground. ---------- */
 
-/* The Tool pages' header links: Back to Tools beside Sign out. On a phone
-   the shared narrow header puts them under The Lobby, side by side while
-   they fit. */
+/* A page's header links: Back to Cabinets beside Your devices and Sign out. */
 .mc-header-nav,
 .fd-header-nav,
 .la-header-nav,
-.ac-header-nav {
+.ac-header-nav,
+.wish-header-nav {
   display: flex;
   align-items: center;
   gap: 1.5rem;
-}
-
-@media (max-width: 45rem) {
-  .mc-header-nav,
-  .fd-header-nav,
-  .la-header-nav,
-  .ac-header-nav {
-    flex-wrap: wrap;
-    gap: 0.25rem 0.875rem;
-  }
-
-  :is(.mc-header-nav, .fd-header-nav, .la-header-nav, .ac-header-nav) .page-back {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    font-size: 0.9375rem;
-  }
-
-  :is(.mc-header-nav, .fd-header-nav, .la-header-nav, .ac-header-nav) .quiet-button {
-    padding-inline: 0.8rem;
-    font-size: 0.9375rem;
-  }
 }
 
 /* The foot leaves the host's antenna clear of the last card. */
@@ -5475,10 +5492,6 @@ label.soccer-game {
   }
 }
 
-.mc-admin .page-header {
-  container-type: inline-size;
-}
-
 .mc-admin:has(#view-admin:not([hidden])) .page-header-inner {
   max-width: min(var(--page-max), var(--mc-admin-width) + 2 * var(--gutter));
   margin-inline-start: max(0px, (100% - var(--page-max)) / 2);
@@ -5507,7 +5520,7 @@ label.soccer-game {
   padding-bottom: 1rem;
 }
 
-@container (width > 48rem) {
+@media (width > 48rem) {
   .page-header-inner:has(.mca-leave) .mc-header-nav {
     min-height: inherit;
   }
@@ -5524,42 +5537,6 @@ label.soccer-game {
 
 .mc-admin .page-header-inner:has(.mca-leave) .signout .quiet-button {
   visibility: hidden;
-}
-
-@container (max-width: 48rem) {
-  .mc-admin .page-header-inner {
-    flex-wrap: wrap;
-    gap: 0 0.75rem;
-    min-height: 0;
-    padding-block: 0.25rem;
-  }
-
-  .mc-admin .mc-header-nav {
-    gap: 0.5rem;
-  }
-
-  .mc-admin .mca-back-to-tools {
-    display: none;
-  }
-
-  .mc-admin .page-header-inner :is(a, button) {
-    min-height: 44px;
-  }
-
-  .mc-admin .signout .quiet-button {
-    min-width: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: 600 0.9375rem/1.5 var(--font-body);
-    text-decoration: underline;
-    text-decoration-thickness: 0.09em;
-    text-underline-offset: 0.22em;
-  }
-
-  .mc-admin .signout .quiet-button:hover {
-    text-decoration-thickness: 0.14em;
-  }
 }
 
 :is(#retry-mods, #retry-failed) {
@@ -9051,20 +9028,6 @@ label.soccer-game {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 1.5rem;
-}
-
-@media (max-width: 45rem) {
-  /* Your devices and Sign out stay side by side when they drop beneath the
-     name, as The VIP Lobby's do at 390px. */
-  .signout {
-    column-gap: 0.75rem;
-  }
-}
-
-.signout-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
 }
 
 .lobby-cabinet .lobby-header .signout-link {
