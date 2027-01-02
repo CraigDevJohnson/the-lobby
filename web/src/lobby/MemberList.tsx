@@ -282,7 +282,7 @@ export function Members({
                   <div ref={questionRef} className="la-asking">
                     <Confirm
                       className="mcx-confirm"
-                      question={removeQuestion(m.email, removalEnds(hasBoxes ? recap : null, m))}
+                      question={removeQuestion(m.email, removalEnds(m.removing ? null : recap, m))}
                       keep="Keep"
                       confirm="Yes, remove"
                       waiting="Removing…"
