@@ -1347,14 +1347,17 @@ async function fit(bench) {
   const off = seen.filter(({ page, who, width, text, as, refused, waiting }) => as.page !== page || as.width !== width || as.text !== text || !as.letters || waiting.length || (who !== "Visitor" && refused.length));
   bench.is("fit: control, each page was opened as asked", seen.length > 0 && !off.length, off.map(({ page, who, size, as, refused, waiting }) => `${page} as a ${who} at ${size}: ${JSON.stringify(as)} ${[...refused, ...waiting.map((each) => `no answer yet: ${each}`)]}`));
   // The Landing page and the signed-out page open with the welcome's header, which has no limit.
-  const unlimited = seen.filter(({ page, header }) => !HEADERS[header?.kind] && !["welcome", "signed-out"].includes(page));
-  bench.is("fit: control, every other page has a header with a limit", !unlimited.length, unlimited.map(({ page, who, size }) => `${page} as a ${who} at ${size}`));
+  // A header that isn't drawn has no height to hold to one.
+  const limitOf = ({ width, text, header }) => HEADERS[header?.kind]?.[width]?.[text];
+  const unlimited = seen.filter((view) => WINDOWS.some(([width]) => width === view.width) && !["welcome", "signed-out"].includes(view.page) && !(limitOf(view) > 0 && view.header.height > 0));
+  bench.is("fit: control, every other page shows a header with a limit", !unlimited.length, unlimited.map(({ page, who, size, header }) => `${page} as a ${who} at ${size}: ${header ? `${header.kind}, ${header.height} px` : "no header"}`));
   const lit = seen.filter(({ who }) => who === LIGHTS);
   const without = lit.filter(({ header }) => !["Pause lights", "Manage Lobby"].every((name) => header?.controls.includes(name)));
-  bench.is("fit: control, The VIP Lobby's header was measured with Pause lights and Manage Lobby", lit.length > 0 && !without.length, without.map(({ size, header }) => `${size}: ${header?.controls}`));
-  for (const { at, who, width, text, size, faults, header } of seen) {
+  bench.is("fit: control, The VIP Lobby's header was measured with Pause lights and Manage Lobby", lit.length === WINDOWS.length * TEXTS.length && !without.length, [`${lit.length} sizes`, ...without.map(({ size, header }) => `${size}: ${header?.controls}`)]);
+  for (const view of seen) {
+    const { at, who, size, faults, header } = view;
     bench.is(`fit: ${at} as a ${who} fits ${size}`, !faults.length, faults.join("; "));
-    const limit = HEADERS[header?.kind]?.[width]?.[text];
+    const limit = limitOf(view);
     if (limit) bench.is(`fit: the header on ${at} as a ${who} is at most ${limit} px tall at ${size}`, header.height <= limit, `it is ${header.height.toFixed(1)} px`);
   }
 }

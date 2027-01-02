@@ -111,9 +111,9 @@ function measure(width) {
   return {
     faults,
     header: header && {
-      kind: header.classList[0],
+      kind: header.classList.contains("lobby-header") ? "lobby-header" : "page-header",
       height: header.getBoundingClientRect().height,
-      controls: [...header.querySelectorAll("a, button")].filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => el.innerText),
+      controls: [...header.querySelectorAll("a, button")].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((el) => el.innerText),
     },
     as: {
       page: document.getElementById("root")?.dataset.initial,
