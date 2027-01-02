@@ -17,7 +17,7 @@ const { isDeepStrictEqual } = require("node:util");
 const { ROOT, sleep } = require("./run");
 const { launchBrowser } = require("./browser");
 const { find } = require("./aria");
-const { look, WINDOWS, TEXTS } = require("./fit");
+const { look, WINDOWS, TEXTS, HEADERS, LIGHTS } = require("./fit");
 const { loadShift } = require("./shift");
 const { visits: readVisits, readView } = require("./readViews");
 const { FILES, named, most, plainName, opened, gaveUp, chromeView, meet, watch } = require("./first");
@@ -1344,9 +1344,19 @@ async function fit(bench) {
   const seen = await look(cdp, edge.url, people, pictures);
   // What was measured was the page asked for, at the size asked for, in the
   // site's own letters, with every answer in. A Visitor is refused what a Tool asks for; a Member is not.
-  const off = seen.filter(({ page, who, width, text, as, refused, waiting }) => as.page !== page || as.width !== width || as.text !== text || !as.letters || waiting.length || (who === "Member" && refused.length));
+  const off = seen.filter(({ page, who, width, text, as, refused, waiting }) => as.page !== page || as.width !== width || as.text !== text || !as.letters || waiting.length || (who !== "Visitor" && refused.length));
   bench.is("fit: control, each page was opened as asked", seen.length > 0 && !off.length, off.map(({ page, who, size, as, refused, waiting }) => `${page} as a ${who} at ${size}: ${JSON.stringify(as)} ${[...refused, ...waiting.map((each) => `no answer yet: ${each}`)]}`));
-  for (const { at, who, size, faults } of seen) bench.is(`fit: ${at} as a ${who} fits ${size}`, !faults.length, faults.join("; "));
+  // The Landing page and the signed-out page open with the welcome's header, which has no limit.
+  const unlimited = seen.filter(({ page, header }) => !HEADERS[header?.kind] && !["welcome", "signed-out"].includes(page));
+  bench.is("fit: control, every other page has a header with a limit", !unlimited.length, unlimited.map(({ page, who, size }) => `${page} as a ${who} at ${size}`));
+  const lit = seen.filter(({ who }) => who === LIGHTS);
+  const without = lit.filter(({ header }) => !["Pause lights", "Manage Lobby"].every((name) => header?.controls.includes(name)));
+  bench.is("fit: control, The VIP Lobby's header was measured with Pause lights and Manage Lobby", lit.length > 0 && !without.length, without.map(({ size, header }) => `${size}: ${header?.controls}`));
+  for (const { at, who, width, text, size, faults, header } of seen) {
+    bench.is(`fit: ${at} as a ${who} fits ${size}`, !faults.length, faults.join("; "));
+    const limit = HEADERS[header?.kind]?.[width]?.[text];
+    if (limit) bench.is(`fit: the header on ${at} as a ${who} is at most ${limit} px tall at ${size}`, header.height <= limit, `it is ${header.height.toFixed(1)} px`);
+  }
 }
 
 async function shift(bench) {

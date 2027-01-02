@@ -121,6 +121,7 @@ const MUTATIONS = [
   ["web/src/ToolWorlds.css", ".fd-keep-button {\n  max-width: 100%;", ".fd-keep-button {\n  min-width: 30rem;", "fit: /foundry as a Member fits 320 by 640 with 16 px text"],
   ["web/src/foundry/Foundry.tsx", "setRequest(IDLE);\n    apply(answer, id, kept);", 'setRequest(IDLE);\n    if (answer.kind !== "admin-lost") apply(answer, id, kept);', "keepon: a keep-on refused for admin access leaves the card without admin controls and says so"],
   [STYLES, ".page {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n", ".page {\n  display: grid;\n", "fit: /foundry as a Member fits 390 by 844 with 32 px text"],
+  [STYLES, "  :is(.lobby-header, .page-header) :is(a, button) {\n    min-height: 44px;\n", "  :is(.lobby-header, .page-header) :is(a, button) {\n    min-height: 2.75rem;\n", "fit: the header on /foundry as a Member is at most 256 px tall at 320 by 640 with 32 px text"],
   [STYLES, "@container (min-width: 14rem) {", "@container (min-width: 1rem) {", "fit: /lobby/admin as a Member fits 390 by 844 with 32 px text"],
   [STYLES, "  min-height: 1.5rem;\n  margin-top: 0.375rem;\n", "  margin-top: 0.375rem;\n", "fit: /minecraft/admin as a Member fits 320 by 640 with 16 px text"],
   [STYLES, "  width: 100%;\n  min-width: 0;\n  min-height: 3rem;\n", "  min-height: 3rem;\n", "fit: /foundry as a Member fits 320 by 640 with 32 px text"],
