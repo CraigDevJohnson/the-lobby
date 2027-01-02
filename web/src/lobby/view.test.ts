@@ -24,7 +24,7 @@ import {
 const KID = "kid@example.com";
 const OWNER = "owner@example.com";
 // Signed in on a device, so no row draws an invite, which needs a window.
-const member = (email: string): Member => ({ email, tools: ["wish"], addedAt: null, lastHere: null, devices: 1 });
+const member = (email: string): Member => ({ email, tools: ["wish"], addedAt: null, lastHere: null, devices: 1, removing: false });
 const ROSTER: Roster = { you: OWNER, members: [member(OWNER), member(KID)], sendsEmail: false };
 const LIST: View = { kind: "roster", roster: ROSTER };
 

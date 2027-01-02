@@ -184,12 +184,11 @@ export function removable(r: Roster, email: string): boolean {
   return !!m && m.email !== r.you && !m.tools.includes(OWN_GRANT);
 }
 
+export const isRemoving = (r: Roster, email: string) => r.members.some((m) => m.email === email && m.removing);
+
 // offersBoxes says whether that row has its boxes: anyone listed who isn't
 // being removed, whose access the site no longer changes.
-export function offersBoxes(r: Roster, email: string): boolean {
-  const m = r.members.find((m) => m.email === email);
-  return !!m && !m.removing;
-}
+export const offersBoxes = (r: Roster, email: string) => isListed(r, email) && !isRemoving(r, email);
 
 // offersSignOut says whether that row has something to sign out: any device
 // for someone else, and another device on the asker's own row, which keeps
@@ -462,10 +461,14 @@ export function signOutAsk(email: string, self: boolean) {
   };
 }
 
-export function signOutOutcome(email: string, self: boolean, code: string, listed: boolean): string {
+// removing says that the list now has them as being removed, which a page
+// that was behind didn't know when it offered the sign-out. They can't sign
+// in again.
+export function signOutOutcome(email: string, self: boolean, code: string, listed: boolean, removing: boolean): string {
   switch (code) {
     case "":
-      return self ? "Your other devices are signed out." : `${email} is signed out everywhere. They can sign in again.`;
+      if (self) return "Your other devices are signed out.";
+      return removing ? `${email} is signed out everywhere.` : `${email} is signed out everywhere. They can sign in again.`;
     case "not_member":
       return notMember(email, listed);
     default:

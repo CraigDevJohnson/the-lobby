@@ -22,6 +22,7 @@ import {
   inviteOutcome,
   inviteText,
   isListed,
+  isRemoving,
   normalEmail,
   offersAllowlist,
   offersBoxes,
@@ -530,7 +531,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     if (code === "busy") return;
     setAsking(null);
     if (code === null) return;
-    say(m.email, signOutOutcome(m.email, self, code, listed(m.email)), true);
+    const removing = !!shown.current && isRemoving(shown.current, m.email);
+    say(m.email, signOutOutcome(m.email, self, code, listed(m.email), removing), true);
   };
 
   // emailAgain emails a Member their invite again. What came of it is said

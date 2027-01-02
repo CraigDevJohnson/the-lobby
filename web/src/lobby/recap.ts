@@ -7,16 +7,20 @@ export const FOUNDRY = "foundry";
 
 const isFoundryAdmin = (m: Member) => m.tools.includes("foundry-admin");
 
+// The Members the group's form offers. One being removed is left out: the
+// site puts them in no group and refuses a save that names them.
 export const choicesOf = (r: Roster): Choice[] =>
-  r.members.map((m) => ({ email: m.email, foundry: m.tools.includes(FOUNDRY), admin: isFoundryAdmin(m) }));
+  r.members
+    .filter((m) => !m.removing)
+    .map((m) => ({ email: m.email, foundry: m.tools.includes(FOUNDRY), admin: isFoundryAdmin(m) }));
 
 // The line in the writer's row.
 export const writerLine = (self: boolean) => (self ? "You write the Foundry recap." : "Writes the Foundry recap.");
 
 // mayWrite says whether m may be able to write the recap, as its writer or a
 // Foundry Admin. null is a group the page couldn't read, whose writer may be
-// anyone.
-export const mayWrite = (g: Group | null, m: Member) => !g || g.writer === m.email || isFoundryAdmin(m);
+// anyone. Never a Member being removed, whom the site lets write nothing.
+export const mayWrite = (g: Group | null, m: Member) => !m.removing && (!g || g.writer === m.email || isFoundryAdmin(m));
 
 // removalEnds is what removing a Member does to the recap, for Remove's
 // question. It is "" for anyone who can't write it.

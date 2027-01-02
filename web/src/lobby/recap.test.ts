@@ -5,7 +5,7 @@ import type { Group } from "../recapGroup/group.ts";
 import { removeQuestion, type Member } from "./members.ts";
 import { choicesOf, foundryAsk, mayWrite, removalEnds, takesCardDown, writerLine } from "./recap.ts";
 
-const member = (email: string, ...tools: string[]): Member => ({ email, tools, addedAt: null, lastHere: null, devices: 0 });
+const member = (email: string, ...tools: string[]): Member => ({ email, tools, addedAt: null, lastHere: null, devices: 0, removing: false });
 
 const OLA = member("ola@example.test", "lobby-admin", "foundry");
 const AMY = member("amy@example.test", "foundry");
@@ -35,11 +35,19 @@ test("the group's form is offered every Member in the list's order, with what ea
   assert.equal(writerLine(true), "You write the Foundry recap.");
 });
 
+test("the group's form doesn't offer a Member who is being removed", () => {
+  assert.deepEqual(choicesOf({ you: OLA.email, members: [OLA, { ...AMY, removing: true }, BEN] }), [
+    { email: OLA.email, foundry: true, admin: false },
+    { email: BEN.email, foundry: true, admin: false },
+  ]);
+});
+
 test("only a question about someone who may write needs a fresh answer first", () => {
   assert.equal(mayWrite(group({ published: false }), AMY), true);
   assert.equal(mayWrite(group(), DOT), true);
   assert.equal(mayWrite(group(), BEN), false);
   assert.equal(mayWrite(null, BEN), true);
+  for (const g of [null, group(), group({ writer: DOT.email })]) assert.equal(mayWrite(g, { ...DOT, removing: true }), false);
 });
 
 test("taking Foundry asks about the writer's published card alone, and about anyone when the group can't be read", () => {
