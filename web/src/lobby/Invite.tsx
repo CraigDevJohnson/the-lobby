@@ -24,6 +24,7 @@ export function Invite({
   added,
   allowlist,
   selected,
+  result,
   onDraft,
   onAdd,
   onTyped,
@@ -37,6 +38,8 @@ export function Invite({
   allowlist: boolean;
   // Whether the add's result is the place whose invite line is selected.
   selected: boolean;
+  // The add's result, which the page brings into view after an add.
+  result: React.RefObject<HTMLDivElement | null>;
   onDraft: (d: InviteDraft) => void;
   onAdd: (email: string, tools: string[], player?: Player) => Promise<boolean>;
   onTyped: () => void;
@@ -152,7 +155,7 @@ export function Invite({
       </form>
       {/* Only the outcomes are read out; the invite itself is read where it
           stands, after "Send them this:". */}
-      <div className="la-added">
+      <div ref={result} className="la-added">
         <p role="status">
           {added?.text}
           {row && (

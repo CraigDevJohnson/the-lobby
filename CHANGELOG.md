@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- On a phone, Lobby Admin now brings the result of **Add Member** into view with its invite and **Copy invite**, so the form no longer looks as if it lost what you typed. A question in a Member’s row comes into view with its answers too (#519).
 - In Minecraft Admin, **Backups** now lists the copies kept before an upgrade under each World’s own backups. When a World has a newer backup, **Release** deletes a copy after you confirm. The Owner can bring it back for 14 days (#472).
 - On Lobby Admin, the Members list now stays on screen when the page can’t read it again. A notice with **Retry** says the list may be out of date, and changes wait until a read works. What you typed in **Invite a Member** stays (#509).
 - Lobby Admin’s Site card now says when Let’s Plan Soccer’s backend answers but the league’s schedule service is down. After a copy fails, one invite at a time says it is selected, and the page works better with a keyboard, a screen reader and large text (#355).

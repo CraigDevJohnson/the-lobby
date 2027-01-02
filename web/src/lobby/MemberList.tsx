@@ -94,7 +94,8 @@ export function Members({
   // The rows' invite buttons, each row's in its box, so the page can tell
   // which has focus.
   inviters: Map<string, HTMLDivElement>;
-  // The open question, so the page can tell whether focus is in it.
+  // The open question, so the page can tell whether focus is in it, and
+  // bring it into view.
   question: React.RefObject<HTMLDivElement | null>;
   onGrant: (m: Member, tool: string, granted: boolean) => void;
   // Answers whether the question opened, or closed.
@@ -120,10 +121,11 @@ export function Members({
   // safe answer, or Escape, puts it back on the button that asked. A question
   // that a tick asked puts it back on that Tool's box. Where that control has
   // gone, it goes to the row's address line (row i), which is there while the
-  // row is.
+  // row is. The page brings the whole question into view (onAsk), so focus
+  // moves nothing itself.
   const ask = (a: Asks) => {
     if (pending) return;
-    if (onAsk(a)) focusNext(() => questionLine.current);
+    if (onAsk(a)) focusNext(() => questionLine.current, (line) => line.focus({ preventScroll: true }));
   };
 
   // Remove, and the tick that takes Foundry, ask about the recap as the site
