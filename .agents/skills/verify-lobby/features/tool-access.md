@@ -6,7 +6,7 @@ The VIP Lobby shows one tile per destination. Admin access adds controls inside 
 
 - `access-lobby` lists the granted destinations and Let's Plan Soccer in one Your Cabinets section.
 - `access-manage` shows Manage Lobby only after the access check confirms Lobby Admin, including on return to the tab.
-- `access-page` says `You don't have access to this Cabinet.` on the page of a Cabinet the Member was not given, and shows no control of it. Under the alert it names the address signed in and says Craig handles invitations; the header offers Back to Cabinets. The separate Lobby Admin page says `You don't have access to Lobby Admin.` The Minecraft page also offers Back to Minecraft Admin to a Member who holds `minecraft-admin`.
+- `access-page` says `You don't have access to this Cabinet.` on the page of a Cabinet the Member was not given, and shows no control of it. Under the alert it names the address signed in and says Craig handles invitations; the header offers Back to Cabinets, or on a phone its name, The VIP Lobby. The separate Lobby Admin page says `You don't have access to Lobby Admin.` The Minecraft page also offers Back to Minecraft Admin to a Member who holds `minecraft-admin`.
 - `access-api` answers `403 no_access` on every route of a Cabinet the Member was not given, for reading and for changing, changes nothing, and asks no backend to change anything.
 - `access-given` opens the Cabinet from the next page once the Owner gives it, and closes it once it is taken.
 - `access-no-server` says no server is set up when a Cabinet has no backend.
