@@ -96,7 +96,7 @@ The header name is sized by the same `13vw` rule as before #468. At 320px with 3
 | V3 | P2 | 5 | Phone header | Sign out looks like the link beside it. | Set it apart by 24px or at the row's far end. Left for Craig, since #468 chose this face. |
 | V4 | P3 | 8 | Phone header | The name appears in the header and again on the sign. | Hide the header name on `/vip` on a phone. Changes #333, so left for Craig. |
 | V5 | P3 | 4 | Phone header | Sign out is at the right of row one on a Cabinet page and at the left of row two here. | Right-align the account row. Not in #468. |
-| V6 | P3 | 4 | Phone header, 32px | Pause lights keeps a 44px height while its corners and label grow. | Set the radius in px and let the height grow. Not done. The height would pass the limit at 320px. |
+| V6 | P3 | 4 | Phone header, 32px | Pause lights keeps a 44px height while its corners and label grow. | Set the radius in px and let the height grow. **Partly done in #468** (`19c7fc30`). The corners are 12px on a phone. The height stays 44px, since a taller button would pass the limit at 320px. |
 | V7 | P3 | 4 | Phone header | Sign out's focus ring kept the old button's corners. | **Fixed in #468.** It has the links' 6px corners. |
 | V8 | P3 | 8 | Phone header, 32px | No gap under Pause lights, then 8px between wrapped links. | One row gap for both. Not done. A shared gap makes Minecraft's header taller than before. |
 | V9 | P3 | 8 | Phone header, 32px | The marquee starts about 4px under the header. | Keep 1rem above the sign. Not in #468. |
@@ -124,7 +124,7 @@ The last report for this page is `2026-12-31T23-29-19Z__web-src-viplobby-tsx.md`
 
 ## First views
 
-Before is main at `fbc9affc`. After is the build of `14245808`. Both show the Member with every grant and the lights playing.
+Before is main at `fbc9affc`. After is the build of `19c7fc30`. Both show the Member with every grant and the lights playing.
 
 | Size | Before | After |
 | --- | --- | --- |
