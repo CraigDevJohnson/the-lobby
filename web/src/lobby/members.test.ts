@@ -7,6 +7,7 @@ import type { Group } from "../recapGroup/group.ts";
 import { TOOLS, type ToolEntry } from "../tools.ts";
 import type { Asking, Said } from "./MemberList.tsx";
 import {
+  accessLine,
   ADDED,
   addOutcome,
   asksForPlayer,
@@ -27,6 +28,7 @@ import {
   offersBoxes,
   offersInvite,
   offersSignOut,
+  openedBy,
   outcomeSaid,
   otherGrants,
   parseRoster,
@@ -37,6 +39,7 @@ import {
   removeOutcome,
   removeQuestion,
   removingLine,
+  rowState,
   rowsOf,
   seenIn,
   selectedAfter,
@@ -50,6 +53,8 @@ import {
   type Member,
   type Pending,
   type Roster,
+  type RowNews,
+  type Waiting,
 } from "./members.ts";
 
 const member = (over: Partial<Member>): Member => ({
@@ -147,7 +152,7 @@ test("inviteOutcome says whether the invite went again, and what to do when it d
   assert.match(inviteOutcome(kid, "no_email", true), /doesn’t send email/);
   // An answer that never came may still have sent it, and the list can't tell.
   const unsure = "We couldn’t tell whether the invite to kid@example.com was sent.";
-  const p: Pending = { kind: "invite", email: kid };
+  const p: Pending = { kind: "invite", email: kid, added: false };
   assert.equal(inviteOutcome(kid, "unavailable", true), `${unsure} If you email it again, they may get it twice.`);
   assert.equal(doubtNote(p), unsure);
   assert.equal(checkedNote(p), `${unsure} If you email it again, they may get it twice.`);
@@ -301,6 +306,93 @@ test("every current grant except Lobby Admin gets one box", () => {
   ]);
   const ids = groups.flatMap((group) => group.ids);
   assert.deepEqual([...ids, "lobby-admin"].sort(), TOOLS.map((tool) => tool.id).sort());
+});
+
+test("a row's summary names what the Member can open, in the boxes' order, and leaves out Lobby Admin", () => {
+  const LINES: [string[], string][] = [
+    [[], "No Cabinets."],
+    [["wish"], "Cabinets: Wish Lists."],
+    [["wish", "foundry"], "Cabinets: Foundry and Wish Lists."],
+    [["wish", "minecraft", "foundry"], "Cabinets: Foundry, Minecraft and Wish Lists."],
+    [["soccer"], "Cabinets: Let’s Plan Soccer."],
+    [["foundry-admin", "foundry"], "Cabinets: Foundry. Admin access: Foundry Admin."],
+    [
+      ["minecraft-admin", "foundry-admin", "minecraft", "foundry", "wish"],
+      "Cabinets: Foundry, Minecraft and Wish Lists. Admin access: Foundry Admin and Minecraft Admin.",
+    ],
+    // A record from before admin access brought its Cabinet (#356).
+    [["minecraft-admin"], "No Cabinets. Admin access: Minecraft Admin."],
+    [["lobby-admin", "wish"], "Cabinets: Wish Lists."],
+    [["lobby-admin", "pinball"], "No Cabinets."],
+  ];
+  for (const [tools, line] of LINES) assert.equal(accessLine(member({ tools })), line);
+});
+
+const QUIET: RowNews = { pending: null, asking: null, said: null, selected: null };
+const NOBODY: ReadonlySet<string> = new Set();
+
+test("a row is closed until the Owner opens it or it has something to say, and can't close while it asks or its own change is on its way", () => {
+  const state = (news: Partial<RowNews>, opened = NOBODY) => rowState(KID, opened, { ...QUIET, ...news });
+  assert.equal(state({}), "closed");
+  assert.equal(state({}, new Set([KID])), "open");
+  assert.equal(state({ said: { email: KID } }), "open");
+  assert.equal(state({ selected: KID }), "open");
+  assert.equal(state({ asking: { email: KID } }), "locked");
+
+  const own: Waiting[] = [
+    { kind: "grant", email: KID, tool: "wish", granted: true },
+    { kind: "remove", email: KID },
+    { kind: "sign-out", email: KID, self: false },
+    { kind: "allowlist", email: KID },
+    { kind: "invite", email: KID, added: false },
+    { kind: "look", email: KID, tool: "foundry" },
+  ];
+  for (const pending of own) assert.equal(state({ pending }), "locked", pending.kind);
+
+  // What is about another Member, or about no row, leaves this one as it was.
+  const other = "ada@example.com";
+  const elsewhere: Partial<RowNews>[] = [
+    { pending: { kind: "remove", email: other } },
+    { pending: { kind: "recap" } },
+    { pending: { kind: "stale" } },
+    { asking: { email: other } },
+    { said: { email: other } },
+    { selected: other },
+    { selected: ADDED },
+    // Invite a Member's own changes: an add, and an invite emailed from the
+    // add's result, whether or not that result still shows.
+    { pending: { kind: "add", email: KID } },
+    { pending: { kind: "invite", email: KID, added: true } },
+  ];
+  for (const news of elsewhere) {
+    assert.equal(state(news), "closed");
+    assert.equal(state(news, new Set([KID])), "open");
+  }
+});
+
+test("a row that something opened stays open after that ends, until the Owner closes it", () => {
+  const roster: Roster = { you: "owner@example.com", members: [member({ email: "owner@example.com" }), member({})], sendsEmail: false };
+  const news: Partial<RowNews>[] = [{ asking: { email: KID } }, { said: { email: KID } }, { selected: KID }, { pending: { kind: "invite", email: KID, added: false } }];
+  for (const each of news) {
+    const opened = openedBy(NOBODY, roster, { ...QUIET, ...each });
+    const after = openedBy(opened, roster, QUIET);
+    assert.equal(rowState(KID, after, QUIET), "open");
+    assert.equal(rowState("owner@example.com", after, QUIET), "closed");
+  }
+  assert.equal(openedBy(NOBODY, roster, QUIET), NOBODY);
+  // An invite emailed from the add's result opens no row while it is on its way.
+  assert.equal(openedBy(NOBODY, roster, { ...QUIET, pending: { kind: "invite", email: KID, added: true } }), NOBODY);
+
+  // Invited again after they were removed, or while that removal is being
+  // finished, they come back closed.
+  const both = new Set(["owner@example.com", KID]);
+  const gone = { ...roster, members: roster.members.slice(0, 1) };
+  const removing = { ...roster, members: [roster.members[0]!, member({ removing: true })] };
+  for (const without of [gone, removing]) {
+    const back = openedBy(openedBy(both, without, QUIET), roster, QUIET);
+    assert.equal(rowState(KID, back, QUIET), "closed");
+    assert.equal(rowState("owner@example.com", back, QUIET), "open");
+  }
 });
 
 test("an address already listed is found as the site would read it", () => {
@@ -685,11 +777,45 @@ const membersCard = async () => {
         onAllowlist() {},
         onEmail() {},
         onCopy() {},
+        onClose() {},
       }),
     );
 };
 
-test("a row that asks a question keeps its actions' room, and says so when the question is for the player", async () => {
+// What the last change said, which opens the row it is about.
+const saidOf = (email: string): Said => ({ email, text: "Said.", focus: false, seen: null });
+
+test("a closed row says what the Member can open and what they hold, and its one control is Change access", async () => {
+  const card = await membersCard();
+  const members = [
+    member({ email: "owner@example.com", tools: ["wish", "lobby-admin"] }),
+    member({ email: KID, tools: ["soccer", "foundry", "foundry-admin", "pinball"], devices: 1 }),
+  ];
+  const roster = { you: "owner@example.com", members, sendsEmail: false };
+  const recap: Group = { name: "", members: [], writer: KID, published: false, draft: false, revision: 1, campaign: null, campaigns: [] };
+  const rows = (drawn?: Drawn) => card(roster, { recap, ...drawn }).split("<li ").slice(1);
+  const notes = (row: string) => [...row.matchAll(/<p class="la-note">(.*?)<\/p>/g)].map((m) => m[1]);
+  const controls = (row: string) => [...row.matchAll(/<(button|input|a) [^>]*>/g)].length;
+
+  const [owner, kid] = rows();
+  assert.deepEqual(notes(owner!), ["Cabinets: Wish Lists.", "You hold Lobby Admin. Only the Owner command gives or takes it."]);
+  const about = [
+    "Cabinets: Foundry and Let’s Plan Soccer. Admin access: Foundry Admin.",
+    "Writes the Foundry recap.",
+    "Also holds pinball, which this page doesn’t offer.",
+  ];
+  assert.deepEqual(notes(kid!), about);
+  assert.match(kid!, /<button [^>]*aria-expanded="false"[^>]*>.*?Change access<span class="visually-hidden"> for kid@example\.com<\/span><\/button>/);
+  assert.deepEqual([controls(owner!), controls(kid!)], [1, 1]);
+
+  // Open, it says the same and has the rest under it, in the order on screen.
+  const open = rows({ said: saidOf(KID) })[1]!;
+  assert.deepEqual(notes(open).slice(0, 3), about);
+  assert.match(open, /aria-expanded="true"[\s\S]*type="checkbox"[\s\S]*>Sign out everywhere<[\s\S]*>Remove<[\s\S]*>Said\.</);
+  assert.doesNotMatch(open, /aria-expanded="true" aria-disabled/);
+});
+
+test("a row that asks a question puts its actions out of reach and can't be closed, and says so when the question is for the player", async () => {
   const card = await membersCard();
   const roster = {
     you: "owner@example.com",
@@ -697,9 +823,9 @@ test("a row that asks a question keeps its actions' room, and says so when the q
     sendsEmail: false,
   };
   const html = (asking: Asking | null, said: Said = null) => card(roster, { asking, said });
-  assert.match(html(null), /<div class="la-acts">/);
+  assert.match(html(null, saidOf(KID)), /<div class="la-acts">/);
   const asked = html({ kind: "remove", email: KID });
-  assert.match(asked, /<div class="la-acts" data-asking="true">[\s\S]*Remove<span[\s\S]*class="la-asking"/);
+  assert.match(asked, /aria-expanded="true" aria-disabled="true"[\s\S]*<div class="la-acts" data-asking="true">[\s\S]*Remove<span[\s\S]*class="la-asking"/);
 
   // The tick that opens the player question says that it follows, for as
   // long as the question is open.
@@ -718,12 +844,13 @@ test("the row of a Member being removed says so in place of its boxes, and offer
     const members = [member({ email: "owner@example.com", tools: ["lobby-admin"] }), member({ email: KID, tools: ["soccer", "foundry"], ...kid })];
     return card({ you: "owner@example.com", members, sendsEmail: true }, drawn).split("<li ")[2];
   };
-  const CONTROLS = { box: /type="checkbox"/, copy: />Copy invite/, email: />Email invite/, signOut: />Sign out everywhere/, remove: />Remove</ };
+  const CONTROLS = { change: />Change access</, box: /type="checkbox"/, copy: />Copy invite/, email: />Email invite/, signOut: />Sign out everywhere/, remove: />Remove</ };
   const controls = (html: string) => Object.entries(CONTROLS).filter(([, control]) => control.test(html)).map(([name]) => name);
 
-  // The same Member before the removal.
-  assert.deepEqual(controls(row({ devices: 0 })), ["box", "copy", "email", "remove"]);
-  assert.deepEqual(controls(row({ devices: 1 })), ["box", "signOut", "remove"]);
+  // The same Member before the removal, with their row open.
+  const open = { said: saidOf(KID) };
+  assert.deepEqual(controls(row({ devices: 0 }, open)), ["change", "box", "copy", "email", "remove"]);
+  assert.deepEqual(controls(row({ devices: 1 }, open)), ["change", "box", "signOut", "remove"]);
   assert.doesNotMatch(row({}), /Being removed/);
 
   const line = "Being removed. They can’t sign in. Press Remove again to finish.";
@@ -732,7 +859,9 @@ test("the row of a Member being removed says so in place of its boxes, and offer
   assert.deepEqual(controls(removing), ["remove"]);
   assert.ok(removing.includes(`<p class="la-note">${line}</p>`), removing);
 
-  // A grant the page has no box for goes with the boxes.
+  // What they could open goes, and a grant the page has no box for with it.
+  assert.match(row({}), /Cabinets: Foundry and Let’s Plan Soccer\./);
+  assert.doesNotMatch(removing, /Cabinets:/);
   assert.match(row({ tools: ["pinball"] }), /Also holds pinball/);
   assert.doesNotMatch(row({ tools: ["pinball"], removing: true }), /Also holds/);
 
@@ -749,7 +878,7 @@ test("the row of a Member being removed says so in place of its boxes, and offer
   const held = { tools: ["foundry", "lobby-admin"] };
   const commandLine = "Being removed. They can’t sign in. Only the Owner command can finish removing them.";
   assert.equal(removingLine(member({ ...held, removing: true })), commandLine);
-  assert.deepEqual(controls(row(held)), ["box", "copy", "email"]);
+  assert.deepEqual(controls(row(held, open)), ["change", "box", "copy", "email"]);
   const deputy = row({ ...held, removing: true });
   assert.deepEqual(controls(deputy), []);
   assert.ok(deputy.includes(`<p class="la-note">${commandLine}</p>`), deputy);

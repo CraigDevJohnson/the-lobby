@@ -164,16 +164,18 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // it replaces what was pressed (focus), and under the list, where the row
   // it was about has gone. Otherwise focus stays, unless what had it went
   // with the render, or is a row's action that a question has just hidden:
-  // then it goes to the problem's title or the page's, whichever is there.
+  // then it goes to the problem's title, to the address line of the row it
+  // was in, or to the page's title, whichever is there first.
   const land = useCallback(
     (outcome?: { email: string; focus: boolean }) => {
       const had = document.activeElement;
+      const home = had?.closest(".la-member")?.querySelector<HTMLElement>(".mcx-name");
       focusNext(() => {
         const row = outcome && rowLines.current.get(outcome.email);
         const line = outcome && (row ? (outcome.focus ? row : null) : listLine.current);
         if (line) return line;
         const lost = had instanceof HTMLElement && had !== document.body && (!had.isConnected || !!had.closest("[data-asking]"));
-        return lost ? (problemTitle.current ?? title.current) : null;
+        return lost ? (problemTitle.current ?? (home?.isConnected ? home : title.current)) : null;
       });
     },
     [focusNext],
@@ -543,7 +545,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   const emailAgain = async (email: string) => {
     const result = () => (addedNow.current?.invitee === email ? addedNow.current : null);
     let emailed: InviteEmail | undefined;
-    const code = await change({ kind: "invite", email }, async () => {
+    const code = await change({ kind: "invite", email, added: !!result() }, async () => {
       const a = result();
       // Said first, so the same outcome is read out again after it.
       if (a) setAdded({ ...a, text: `Emailing the invite to ${email}…` });
@@ -617,6 +619,13 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     selected === null || (view.kind === "roster" && (selected === ADDED ? !!added?.invite : offersInvite(view.roster, selected)));
   if (!hasPlace) setSelected(null);
   const copying = (place: string, step: CopyStep) => setSelected((s) => selectedAfter(s, place, step));
+
+  // Closing a Member's row ends what it said, which would open it again.
+  // Words that still wait for a list (shownOver) weren't said yet, so they stay.
+  const closed = (email: string) => {
+    if (shownOver(viewNow.current, saying.current)?.email === email) setSaid(null);
+    setSelected((s) => (s === email ? null : s));
+  };
 
   const member = view.kind === "checking" ? signedIn : view.kind !== "signed-out";
   // The lead says what the page is for, to the Owner and to a Visitor about
@@ -727,6 +736,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
               onAllowlist={(m, player) => void putOnAllowlist(m, player)}
               onEmail={(email) => void emailAgain(email)}
               onCopy={copying}
+              onClose={closed}
             />
             <div className="la-side">
               <Invite

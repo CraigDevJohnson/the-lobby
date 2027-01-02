@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
-import type { Asking } from "./MemberList.tsx";
+import type { Asking, Said } from "./MemberList.tsx";
 import { doubtNote, type Member, type Roster } from "./members.ts";
 import { NO_EDITS, type Group } from "../recapGroup/group.ts";
 import {
@@ -27,6 +27,8 @@ const OWNER = "owner@example.com";
 const member = (email: string): Member => ({ email, tools: ["wish"], addedAt: null, lastHere: null, devices: 1, removing: false });
 const ROSTER: Roster = { you: OWNER, members: [member(OWNER), member(KID)], sendsEmail: false };
 const LIST: View = { kind: "roster", roster: ROSTER };
+// What a change said, which opens the row it is about.
+const SAID: Said = { email: KID, text: "Said.", focus: false, seen: null };
 
 const load = async <T>(file: string) => (await runnerImport<T>(import.meta.dirname + file)).module;
 
@@ -110,7 +112,7 @@ test("a list that may be out of date holds every control that changes something"
         pending,
         asking: null,
         recap: null,
-        said: null,
+        said: SAID,
         invited: undefined,
         selected: null,
         listLine: { current: null },
@@ -125,15 +127,20 @@ test("a list that may be out of date holds every control that changes something"
         onAllowlist() {},
         onEmail() {},
         onCopy() {},
+        onClose() {},
       }),
     );
   const remove = /<button class="quiet-button" type="button"( aria-disabled="true")?>Remove</;
   const box = /<input type="checkbox"( aria-disabled="true")? checked=""\/>Wish Lists/g;
   // The control: nothing is held while the list is the site's newest.
   assert.equal(remove.exec(list(null))?.[1], undefined);
-  assert.deepEqual([...list(null).matchAll(box)].map((m) => m[1]), [undefined, undefined]);
+  assert.deepEqual([...list(null).matchAll(box)].map((m) => m[1]), [undefined]);
   assert.equal(remove.exec(list(STALE))?.[1], ' aria-disabled="true"');
-  assert.deepEqual([...list(STALE).matchAll(box)].map((m) => m[1]), [' aria-disabled="true"', ' aria-disabled="true"']);
+  assert.deepEqual([...list(STALE).matchAll(box)].map((m) => m[1]), [' aria-disabled="true"']);
+  // Change access changes nothing on the site, so it opens and closes a row
+  // all the same.
+  const change = /<button class="mcx-toggle" type="button" aria-expanded="(true|false)"( aria-disabled="true")?>/g;
+  assert.deepEqual([...list(STALE).matchAll(change)].map((m) => [m[1], m[2]]), [["false", undefined], ["true", undefined]]);
   // Every row stays, and nothing reads as on its way.
   assert.match(list(STALE), /owner@example\.com[\s\S]*kid@example\.com/);
   assert.doesNotMatch(list(STALE), /data-busy/);
@@ -225,7 +232,7 @@ test("a list that may be out of date holds sign-out, an open question and the re
         pending,
         asking,
         recap: null,
-        said: null,
+        said: SAID,
         invited: undefined,
         selected: null,
         listLine: { current: null },
@@ -240,6 +247,7 @@ test("a list that may be out of date holds sign-out, an open question and the re
         onAllowlist() {},
         onEmail() {},
         onCopy() {},
+        onClose() {},
       }),
     );
   const held = (html: string, label: string) => {

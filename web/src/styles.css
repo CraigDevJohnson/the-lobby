@@ -6261,8 +6261,9 @@ label.soccer-game {
 /* ---------- Lobby Admin: the Owner's screen for the Members and their
    Tools. It is a Tool interior like Minecraft Admin and shares its cards
    (.mcx), rows, quiet buttons and search field, so the admin pages read as
-   one family. A Member's row is their address over when they were last
-   here, their Tools as checkboxes, and its quiet actions. ---------- */
+   one family. A Member's row is their address over when they were last here
+   and what they can open. Change access opens their Tools as checkboxes and
+   the row's quiet actions. ---------- */
 
 .la-main {
   width: 100%;
@@ -6354,10 +6355,10 @@ label.soccer-game {
 }
 
 /* The Members card's rule under its lead, then one row per Member: the
-   address and its line beside the row's actions, then across the row's
-   full width its Tools, the question an action asks, and what the last
-   change to the row did. The markup is in that order too, so keyboard
-   order follows the screen at every width. */
+   address and its lines beside Change access, then across the row's full
+   width its Tools, its invite, its actions, the question one of them asks,
+   and what the last change to the row did. The markup is in that order too,
+   so keyboard order follows the screen at every width. */
 .la-members .mcx-list {
   margin-top: 1.25rem;
 }
@@ -6391,21 +6392,25 @@ label.soccer-game {
   min-width: 0;
 }
 
+/* Beside the address, its words stand level with the address's first line,
+   keep to one line, and end where the rule between the rows does. */
+.la-member > .mcx-toggle {
+  max-width: none;
+  margin: -0.5rem -0.75rem 0 0;
+}
+
 .la-acts {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 0.5rem 0.75rem;
 }
 
-/* While the row asks, its actions keep their room beside the address, so
-   nothing under them moves. Hidden, they are out of the keyboard's and
-   assistive technology's reach too. */
+/* While the row asks, the question stands in its actions' place. */
 .la-acts[data-asking] {
-  visibility: hidden;
+  display: none;
 }
 
-.la-member > :is(.la-tools, .la-asking, .la-said, .la-copy) {
+.la-member > :is(.la-tools, .la-copy, .la-acts, .la-asking, .la-said) {
   grid-column: 1 / -1;
 }
 
@@ -6787,15 +6792,11 @@ label.soccer-game {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .la-acts {
-    justify-content: flex-start;
-  }
-
-  /* In one column the unseen actions would leave a gap over the boxes and
-     push the question's answers down the window, so here they give up their
-     room. */
-  .la-acts[data-asking] {
-    display: none;
+  /* Under the address, its chevron stands where the address starts. */
+  .la-member > .mcx-toggle {
+    justify-self: start;
+    max-width: 100%;
+    margin: 0 0 0 -0.625rem;
   }
 }
 
@@ -8941,6 +8942,12 @@ label.soccer-game {
   .fd-card,
   .mc-server {
     padding-inline: 0.5rem;
+  }
+
+  /* Change access under the address gives up its pull to the left, so its
+     focus ring keeps inside the card's narrower padding. */
+  .la-member > .mcx-toggle {
+    margin-left: 0;
   }
 
   .lobby-cabinet .lobby-collection {
