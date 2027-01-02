@@ -380,11 +380,12 @@ func TestGetMemberBeingRemoved(t *testing.T) {
 	if !errors.Is(err, ErrRemoving) || !errors.Is(err, ErrNotFound) || m.Email != "" || m.Tools != nil {
 		t.Fatalf("a Member being removed: %+v, %v", m, err)
 	}
-	// The Owner's list still shows them, to be removed again.
-	answer = `{"Count":1,"ScannedCount":1,"Items":[{"id":{"S":"member#player@example.com"},"kind":{"S":"member"},"email":{"S":"player@example.com"},"tools":{"L":[]},"added_at":{"S":"2026-10-05T12:00:00Z"},"removing":{"BOOL":true}}]}`
+	// The Owner's list still shows them, as being removed, to be removed again.
+	answer = `{"Count":2,"ScannedCount":2,"Items":[{"id":{"S":"member#player@example.com"},"kind":{"S":"member"},"email":{"S":"player@example.com"},"tools":{"L":[]},"added_at":{"S":"2026-10-05T12:00:00Z"},"removing":{"BOOL":true}},
+		{"id":{"S":"member#stays@example.com"},"kind":{"S":"member"},"email":{"S":"stays@example.com"},"tools":{"L":[]},"added_at":{"S":"2026-10-05T12:00:00Z"}}]}`
 	d, _ = fakeTable(t, func(string) (int, string) { return http.StatusOK, answer })
-	if all, err := d.ListMembers(ctx); err != nil || len(all) != 1 || all[0].Email != "player@example.com" {
-		t.Fatalf("the list: %+v, %v", all, err)
+	if all, err := d.ListMembers(ctx); err != nil || len(all) != 2 || all[0].Email != "player@example.com" || !all[0].Removing || all[1].Removing {
+		t.Fatalf("the list: %+v, %v, want only player@example.com being removed", all, err)
 	}
 }
 
@@ -618,7 +619,15 @@ func TestMemberWritesAreConditional(t *testing.T) {
 	if _, has := sent.Item["generation"]; has {
 		t.Errorf("a Member from before generations was given one: %s", (*bodies)[len(*bodies)-1])
 	}
-	// Only a removal writes its mark: a Member's item is never put with one.
+	// Only a removal writes its mark: a Member's item is never put with one,
+	// not even for a Member the list said was being removed.
+	marked := m
+	marked.Removing = true
+	for _, err := range []error{d.CreateMember(ctx, marked), d.ReplaceMember(ctx, marked, marked)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, body := range *bodies {
 		if strings.Contains(body, `"removing":{`) {
 			t.Errorf("a Member write carries the removal's mark: %s", body)

@@ -107,6 +107,22 @@ async function takeBrought(run, email) {
   return tools;
 }
 
+// A Member's record as a removal that stopped part way leaves it: marked, with
+// everything else of theirs still there (DeleteMember in
+// internal/store/dynamo.go).
+async function markRemoving(run, email) {
+  const key = { id: { S: `member#${email}` } };
+  const { Item: member } = await call(run, "GetItem", { Key: key, ConsistentRead: true });
+  if (!member) fail(`${email} is not a Member of this run`);
+  await call(run, "UpdateItem", {
+    Key: key,
+    UpdateExpression: "SET #removing = :removing",
+    ConditionExpression: "attribute_exists(#id)",
+    ExpressionAttributeNames: { "#id": "id", "#removing": "removing" },
+    ExpressionAttributeValues: { ":removing": { BOOL: true } },
+  });
+}
+
 async function scanAll(run) {
   const items = [];
   let start;
@@ -236,4 +252,4 @@ async function rewriteWishOldKeys(run) {
   return { listsChanged: listsChanged.size, unitsMoved, holdsMoved };
 }
 
-module.exports = { addMemberLink, addedAt, takeBrought, setHoldEnds, setWishAdded, rewriteWishOldKeys, countBuyers };
+module.exports = { addMemberLink, addedAt, takeBrought, markRemoving, setHoldEnds, setWishAdded, rewriteWishOldKeys, countBuyers };

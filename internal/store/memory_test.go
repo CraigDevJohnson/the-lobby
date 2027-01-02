@@ -352,11 +352,12 @@ func TestDeleteMemberLeavesAMemberWhoHoldsTheGrantItNames(t *testing.T) {
 }
 
 // The memory store keeps a removal's mark as DynamoDB does. A removal that
-// fails once the Member is marked leaves them listed and without access:
-// GetMember answers ErrRemoving, which is an ErrNotFound, the address can't
-// be added, a change to the record can't take the mark off, and none of the
-// records the removal deletes can be written. Removing again finishes, and
-// the address added after that starts with nothing of the old Member's.
+// fails once the Member is marked leaves them listed and without access: the
+// list says they are being removed, and that nobody else is, GetMember
+// answers ErrRemoving, which is an ErrNotFound, the address can't be added, a
+// change to the record can't take the mark off, and none of the records the
+// removal deletes can be written. Removing again finishes, and the address
+// added after that starts with nothing of the old Member's.
 func TestARemovalThatFailsPartWayIsFinishedByRemovingAgain(t *testing.T) {
 	ctx := context.Background()
 	m := NewMemory()
@@ -374,6 +375,7 @@ func TestARemovalThatFailsPartWayIsFinishedByRemovingAgain(t *testing.T) {
 		}
 	}
 	read, _ := m.GetMember(ctx, email)
+	_ = m.PutMember(ctx, Member{Email: "stays@example.com", Generation: "first"})
 
 	failed := errors.New("the table stopped answering")
 	m.FailCleanup(failed)
@@ -383,8 +385,9 @@ func TestARemovalThatFailsPartWayIsFinishedByRemovingAgain(t *testing.T) {
 	if _, err := m.GetMember(ctx, email); !errors.Is(err, ErrRemoving) || !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the Member being removed: %v, want ErrRemoving, an ErrNotFound", err)
 	}
-	if all, _ := m.ListMembers(ctx); len(all) != 1 || all[0].Email != email {
-		t.Fatalf("the Owner's list: %+v", all)
+	marked, _ := m.ListMembers(ctx)
+	if len(marked) != 2 || marked[0].Email != email || !marked[0].Removing || marked[1].Removing {
+		t.Fatalf("the Owner's list: %+v, want only %s being removed", marked, email)
 	}
 	if err := m.CreateMember(ctx, Member{Email: email, Tools: []string{"minecraft"}, Generation: "second"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("adding the address meanwhile: %v, want ErrConflict", err)
@@ -425,11 +428,21 @@ func TestARemovalThatFailsPartWayIsFinishedByRemovingAgain(t *testing.T) {
 	if err := m.DeleteMember(ctx, email); err != nil {
 		t.Fatalf("removing again: %v", err)
 	}
-	if all, _ := m.ListMembers(ctx); len(all) != 0 {
+	if all, _ := m.ListMembers(ctx); len(all) != 1 || all[0].Email != "stays@example.com" {
 		t.Fatalf("the Owner's list after removing again: %+v", all)
 	}
-	if err := m.CreateMember(ctx, Member{Email: email, Tools: []string{"minecraft"}, Generation: "second"}); err != nil {
+	// Written from what the list said during the removal, the new record is
+	// still not one being removed.
+	again := marked[0]
+	again.Generation = "second"
+	if err := m.CreateMember(ctx, again); err != nil {
 		t.Fatalf("adding the address once the removal finished: %v", err)
+	}
+	if all, _ := m.ListMembers(ctx); len(all) != 2 || all[0].Email != email || all[0].Removing {
+		t.Errorf("the address added again: %+v, want nobody being removed", all)
+	}
+	if got, err := m.GetMember(ctx, email); err != nil || got.Generation != "second" || got.Removing {
+		t.Errorf("the address added again: %+v, %v", got, err)
 	}
 	_, soccerErr := m.GetSoccer(ctx, email)
 	_, linkErr := m.SoccerLink(ctx, "s1")

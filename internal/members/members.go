@@ -120,13 +120,16 @@ func (t *Tool) now() time.Time {
 // Listed is one Member as the page shows them. LastHere is when one of their
 // Sign-in sessions was last renewed, which happens at most once a day, so it
 // is right to the day; empty when they aren't signed in anywhere. Devices
-// counts the browsers they're signed in on.
+// counts the browsers they're signed in on. Removing says that their removal
+// stopped part way: they can't sign in, no device of theirs counts, and
+// removing them again finishes it. It is left out for everyone else.
 type Listed struct {
 	Email    string   `json:"email"`
 	Tools    []string `json:"tools"`
 	AddedAt  string   `json:"added_at,omitempty"`
 	LastHere string   `json:"last_here,omitempty"`
 	Devices  int      `json:"devices"`
+	Removing bool     `json:"removing,omitempty"`
 }
 
 // List is every answer that succeeds: who is asking, so the page can mark
@@ -174,8 +177,9 @@ func (t *Tool) answer(w http.ResponseWriter, ctx context.Context, you, invited s
 // listOf joins the Members to their live Sign-in sessions. A session counts
 // only for the invitation it began under, its address and its generation
 // both, as the access check has it (web.Handler): one left from before the
-// address was removed and added again is not the new Member's device. A
-// session's ID never leaves here.
+// address was removed and added again is not the new Member's device. Nor does
+// any session of a Member who is being removed count, since none lets them in.
+// A session's ID never leaves here.
 func listOf(you string, members []store.Member, sessions []store.Session, now time.Time) List {
 	type invitation struct{ email, generation string }
 	type seen struct {
@@ -199,11 +203,11 @@ func listOf(you string, members []store.Member, sessions []store.Session, now ti
 	out := List{You: you, Members: make([]Listed, 0, len(members))}
 	for _, m := range members {
 		email := store.NormalizeEmail(m.Email)
-		l := Listed{Email: email, Tools: ordered(m.Tools)}
+		l := Listed{Email: email, Tools: ordered(m.Tools), Removing: m.Removing}
 		if !m.AddedAt.IsZero() {
 			l.AddedAt = m.AddedAt.UTC().Format(time.RFC3339)
 		}
-		if b, ok := by[invitation{email, m.Generation}]; ok {
+		if b, ok := by[invitation{email, m.Generation}]; ok && !m.Removing {
 			l.LastHere = b.last.UTC().Format(time.RFC3339)
 			l.Devices = b.devices
 		}

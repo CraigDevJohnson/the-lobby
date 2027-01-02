@@ -950,8 +950,9 @@ func TestARemovalWhoseMarkFailedSignsNobodyOut(t *testing.T) {
 }
 
 // A removal that fails once the Member's record is marked answers that the
-// change couldn't be made, and leaves the Member on the list with no access:
-// their Sign-in sessions are ended and they can't start another. Until Remove
+// change couldn't be made, and leaves the Member on the list, as the one
+// being removed, with no access: their Sign-in sessions are ended, they can't
+// start another, and one left behind is not their device. Until Remove
 // goes through, the address can't be added again and a grant changes
 // nothing, so nothing takes the mark off. Pressing Remove again finishes it:
 // the record and what was left of their calendar go, and the address added
@@ -970,8 +971,12 @@ func TestARemovalThatFailedPartWayIsFinishedByRemovingAgain(t *testing.T) {
 	if code != http.StatusServiceUnavailable || body["code"] != "unavailable" {
 		t.Fatalf("a removal whose cleanup fails: %d %v", code, body)
 	}
-	if code, body = s.do(http.MethodGet, ListPath, cookie, ""); code != http.StatusOK || listed(body, kid) == nil {
+	code, body = s.do(http.MethodGet, ListPath, cookie, "")
+	if code != http.StatusOK || listed(body, kid)["removing"] != true {
 		t.Fatalf("the list after the failed removal: %d %v", code, body)
+	}
+	if said, has := listed(body, owner)["removing"]; has {
+		t.Errorf("the list says removing %v of a Member who is not", said)
 	}
 	if _, err := s.store.GetSession(ctx, kidCookie.Value); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("their Sign-in session stayed: %v", err)
@@ -981,6 +986,12 @@ func TestARemovalThatFailedPartWayIsFinishedByRemovingAgain(t *testing.T) {
 	}
 	if sessions, _ := s.store.ListSessions(ctx); len(sessions) != 1 || sessions[0].Email != owner {
 		t.Errorf("the Sign-in sessions kept: %+v", sessions)
+	}
+	// A session of theirs that the removal could not end.
+	_ = s.store.PutSession(ctx, store.Session{ID: "left", Email: kid, ExpiresAt: time.Now().Add(session.Lifetime)})
+	_, body = s.do(http.MethodGet, ListPath, cookie, "")
+	if k := listed(body, kid); k["devices"] != float64(0) || k["last_here"] != nil {
+		t.Errorf("a Member being removed, with a session left behind: %v", k)
 	}
 
 	code, body = s.do(http.MethodPost, AddPath, cookie, `{"email":"kid@example.com","tools":["soccer"]}`)
