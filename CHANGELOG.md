@@ -4,6 +4,7 @@ What has changed on the site, newest first. The site has no version numbers: eve
 
 ## Unreleased
 
+- On Lobby Admin, each Member’s row is now a short summary of what they can open, so a long list is much quicker to scroll on a phone. **Change access** opens their boxes, **Copy invite**, **Sign out everywhere** and **Remove**. A row stays open until you close it (#511).
 - Lobby Admin now shows when removing a Member stopped part way. Their row says **Being removed**, and that they can’t sign in. It has no boxes, invite or sign-out, and **Remove** finishes it. For a Member who holds Lobby Admin, the row says only the Owner command can finish. The Foundry recap card no longer offers them (#510).
 - On a phone, the top of each page takes less room, most of all with large text. **Sign out** is now an underlined word. **Back to Cabinets** isn't shown there. Press **The VIP Lobby** to go back (#468).
 - On a phone, Lobby Admin now brings the result of **Add Member** into view with its invite and **Copy invite**, so the form no longer looks as if it lost what you typed. A question in a Member’s row comes into view with its answers too (#519).
