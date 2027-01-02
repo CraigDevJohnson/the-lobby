@@ -24,6 +24,7 @@ import {
   isListed,
   normalEmail,
   offersAllowlist,
+  offersBoxes,
   offersInvite,
   offersSignOut,
   outcomeSaid,
@@ -96,8 +97,8 @@ import { useGroup } from "../recapGroup/useGroup";
 const STANDS: Record<Asking["kind"], (r: Roster, email: string) => boolean> = {
   remove: removable,
   "sign-out": offersSignOut,
-  allowlist: isListed,
-  foundry: (r, email) => r.members.some((m) => m.email === email && m.tools.includes(FOUNDRY)),
+  allowlist: offersBoxes,
+  foundry: (r, email) => offersBoxes(r, email) && r.members.some((m) => m.email === email && m.tools.includes(FOUNDRY)),
 };
 
 // answers says whether p is the change that a answers yes to.
@@ -199,11 +200,12 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // follow keeps what the page says and asks while a new list agrees with
   // it: an outcome while that Member's row is as the change left it
   // (stillSaid), Remove's question while the row can still be removed, a
-  // sign-out's while the row has something left to sign out, and the
-  // player's while the row is there. A row's invite buttons go once its
-  // Member is signed in on a device. What goes hands focus on first, so
-  // focus never falls to the page: to that Member's address line while the
-  // new list keeps their row, or else to the page's title.
+  // sign-out's while the row has something left to sign out, and one about
+  // their player or Foundry while the row has its boxes. A row's invite
+  // buttons go once its Member is signed in on a device or is being removed.
+  // What goes hands focus on first, so focus never falls to the page: to that
+  // Member's address line while the new list keeps their row, or else to the
+  // page's title.
   const follow = useCallback(
     (next: Roster) => {
       const s = saying.current;
@@ -472,9 +474,10 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   };
 
   // A grant is said in the row, where its box keeps focus, or takes focus
-  // when a question about it was answered. A Member who can open Minecraft
-  // now is asked for their player (asksForPlayer), and the row says that the
-  // question follows while it is open.
+  // when a question about it was answered, or when the box went because the
+  // Member is being removed. A Member who can open Minecraft now is asked for
+  // their player (asksForPlayer), and the row says that the question follows
+  // while it is open.
   const grant = async (m: Member, tool: string, granted: boolean) => {
     const p: Pending = { kind: "grant", email: m.email, tool, granted };
     const a = askingNow.current;
@@ -486,7 +489,8 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
     const along = comesAlong(m, tool, granted);
     const text = grantOutcome(m.email, tool, granted, code, listed(m.email), along && toolName(along));
     const asks = asksForPlayer(tool, granted, along, allowlist, code);
-    say(m.email, outcome(text, p, m, code), asked, asks);
+    const boxGone = !!shown.current && !offersBoxes(shown.current, m.email);
+    say(m.email, outcome(text, p, m, code), asked || boxGone, asks);
     if (asks) {
       setAsking({ kind: "allowlist", email: m.email, ...NO_DRAFT });
       showNext(() => question.current);

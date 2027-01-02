@@ -11,6 +11,7 @@ import {
   lastHereLine,
   lobbyAdminLine,
   MINECRAFT,
+  offersBoxes,
   offersInvite,
   offersSignOut,
   otherGrants,
@@ -18,6 +19,7 @@ import {
   removable,
   QUESTION_FOLLOWS,
   removeQuestion,
+  removingLine,
   rowsOf,
   signOutAsk,
   type CopyStep,
@@ -184,6 +186,7 @@ export function Members({
             const canSignOut = offersSignOut(roster, m.email);
             const canRemove = removable(roster, m.email);
             const canInvite = m.email !== invited && offersInvite(roster, m.email);
+            const hasBoxes = offersBoxes(roster, m.email);
             const here = said?.email === m.email ? said : null;
             const follows = here?.asks && question?.kind === "allowlist" && <span className="visually-hidden"> {QUESTION_FOLLOWS}</span>;
             // The row's plain actions come right after who it is, as they sit
@@ -253,24 +256,33 @@ export function Members({
                 )}
 
                 <div className="la-tools">
-                  <ToolBoxes
-                    who={m.email}
-                    checked={(tool) => (granting?.tool === tool ? granting.granted : m.tools.includes(tool))}
-                    busy={pending !== null}
-                    sending={granting?.tool ?? looking?.tool}
-                    onToggle={(tool, on) => void toggle(m, tool, on)}
-                    box={(tool) => register(boxes.current, boxOf(tool, m.email))}
-                  />
-                  {m.tools.includes(OWN_GRANT) && <p className="la-note">{lobbyAdminLine(self)}</p>}
-                  {recap?.writer === m.email && <p className="la-note">{writerLine(self)}</p>}
-                  {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
+                  {hasBoxes ? (
+                    <>
+                      <ToolBoxes
+                        who={m.email}
+                        checked={(tool) => (granting?.tool === tool ? granting.granted : m.tools.includes(tool))}
+                        busy={pending !== null}
+                        sending={granting?.tool ?? looking?.tool}
+                        onToggle={(tool, on) => void toggle(m, tool, on)}
+                        box={(tool) => register(boxes.current, boxOf(tool, m.email))}
+                      />
+                      {m.tools.includes(OWN_GRANT) && <p className="la-note">{lobbyAdminLine(self)}</p>}
+                      {recap?.writer === m.email && <p className="la-note">{writerLine(self)}</p>}
+                      {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
+                    </>
+                  ) : (
+                    <p className="la-note">{removingLine(m)}</p>
+                  )}
                 </div>
 
+                {/* The site never names a Member being removed as the recap's
+                    writer, so the page can't tell what finishing their removal
+                    takes from it. */}
                 {question?.kind === "remove" && (
                   <div ref={questionRef} className="la-asking">
                     <Confirm
                       className="mcx-confirm"
-                      question={removeQuestion(m.email, removalEnds(recap, m))}
+                      question={removeQuestion(m.email, removalEnds(hasBoxes ? recap : null, m))}
                       keep="Keep"
                       confirm="Yes, remove"
                       waiting="Removing…"

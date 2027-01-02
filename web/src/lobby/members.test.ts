@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
+import type { Group } from "../recapGroup/group.ts";
 import { TOOLS, type ToolEntry } from "../tools.ts";
 import type { Asking, Said } from "./MemberList.tsx";
 import {
@@ -23,6 +24,7 @@ import {
   lobbyAdminLine,
   normalEmail,
   offersAllowlist,
+  offersBoxes,
   offersInvite,
   offersSignOut,
   outcomeSaid,
@@ -34,6 +36,7 @@ import {
   removable,
   removeOutcome,
   removeQuestion,
+  removingLine,
   rowsOf,
   seenIn,
   selectedAfter,
@@ -46,6 +49,7 @@ import {
   unsureNote,
   type Member,
   type Pending,
+  type Roster,
 } from "./members.ts";
 
 const member = (over: Partial<Member>): Member => ({
@@ -54,6 +58,7 @@ const member = (over: Partial<Member>): Member => ({
   addedAt: null,
   lastHere: null,
   devices: 0,
+  removing: false,
   ...over,
 });
 
@@ -83,6 +88,14 @@ test("parseRoster keeps each readable Member once, the asker first, the rest A t
   assert.equal(parseRoster({ members: [] }), null);
   assert.equal(parseRoster({ you: "a@b.co" }), null);
   assert.equal(parseRoster(null), null);
+});
+
+test("parseRoster reads a Member as being removed only where the site says true", () => {
+  const removing = (said: object) => parseRoster({ you: "a@b.co", members: [{ email: "kid@example.com", ...said }] })?.members[0].removing;
+  assert.equal(removing({ removing: true }), true);
+  for (const said of [{}, { removing: false }, { removing: null }, { removing: 1 }, { removing: "true" }]) {
+    assert.equal(removing(said), false, JSON.stringify(said));
+  }
 });
 
 test("readAnswer tells the list, a refusal and each problem apart", () => {
@@ -520,6 +533,25 @@ test("Copy invite is offered for someone else signed in on no device, and says n
   assert.equal(offersInvite(roster({ devices: 0 }), "gone@example.com"), false);
 });
 
+test("a Member being removed keeps Remove, unless they hold Lobby Admin, and nothing else", () => {
+  const roster = (kid: Partial<Member>) => ({
+    you: "owner@example.com",
+    members: [member({ email: "owner@example.com", tools: ["lobby-admin"] }), member({ email: KID, ...kid })],
+  });
+  const offered = (kid: Partial<Member>) =>
+    Object.entries({ removable, offersBoxes, offersSignOut, offersInvite })
+      .filter(([, offers]) => offers(roster(kid), KID))
+      .map(([name]) => name);
+  // The same Member before the removal, with a device and without one.
+  assert.deepEqual(offered({ devices: 2 }), ["removable", "offersBoxes", "offersSignOut"]);
+  assert.deepEqual(offered({ devices: 0 }), ["removable", "offersBoxes", "offersInvite"]);
+  for (const devices of [0, 2]) {
+    assert.deepEqual(offered({ devices, removing: true }), ["removable"]);
+    assert.deepEqual(offered({ devices, removing: true, tools: ["lobby-admin"] }), []);
+  }
+  assert.equal(offersBoxes(roster({}), "gone@example.com"), false);
+});
+
 test("an outcome stays while the Member's row is as the change left it", () => {
   const roster = (kid: Partial<Member> | null, other: Partial<Member> = {}) => ({
     you: "owner@example.com",
@@ -540,6 +572,12 @@ test("an outcome stays while the Member's row is as the change left it", () => {
   assert.equal(removed.seen, null);
   assert.equal(stillSaid(removed, roster(null)), removed);
   assert.equal(stillSaid(removed, roster({ tools: ["wish"] })), null);
+
+  // The row became that of a Member being removed.
+  assert.equal(stillSaid(granted, roster({ tools: ["foundry"], devices: 1, removing: true })), null);
+  const refused = { email: KID, seen: seenIn(roster({ removing: true }), KID) };
+  assert.equal(stillSaid(refused, roster({ removing: true })), refused);
+  assert.equal(stillSaid(refused, roster({})), null);
 
   // Tools are a set: the same ones in another order are the same row.
   const both = { email: KID, seen: seenIn(roster({ tools: ["foundry", "wish"] }), KID) };
@@ -619,21 +657,18 @@ test("Invite a Member is drawn from the draft the page holds", async () => {
   assert.match(html, /Bedrock gamertag \(optional\)[\s\S]*value="Steve"/);
 });
 
-test("a row that asks a question keeps its actions' room, and says so when the question is for the player", async () => {
+// The Members card as the page draws it for these rows.
+type Drawn = { asking?: Asking | null; said?: Said; recap?: Group | null };
+const membersCard = async () => {
   const { Members } = await load<typeof import("./MemberList.tsx")>("/MemberList.tsx");
-  const roster = {
-    you: "owner@example.com",
-    members: [member({ email: "owner@example.com" }), member({ email: KID, devices: 1 })],
-    sendsEmail: false,
-  };
-  const html = (asking: Asking | null, said: Said = null) =>
+  return (roster: Roster, { asking = null, said = null, recap = null }: Drawn = {}) =>
     renderToStaticMarkup(
       createElement(Members, {
         roster,
         now: new Date(2026, 10, 15),
         pending: null,
         asking,
-        recap: null,
+        recap,
         said,
         invited: undefined,
         selected: null,
@@ -651,6 +686,16 @@ test("a row that asks a question keeps its actions' room, and says so when the q
         onCopy() {},
       }),
     );
+};
+
+test("a row that asks a question keeps its actions' room, and says so when the question is for the player", async () => {
+  const card = await membersCard();
+  const roster = {
+    you: "owner@example.com",
+    members: [member({ email: "owner@example.com" }), member({ email: KID, devices: 1 })],
+    sendsEmail: false,
+  };
+  const html = (asking: Asking | null, said: Said = null) => card(roster, { asking, said });
   assert.match(html(null), /<div class="la-acts">/);
   const asked = html({ kind: "remove", email: KID });
   assert.match(asked, /<div class="la-acts" data-asking="true">[\s\S]*Remove<span[\s\S]*class="la-asking"/);
@@ -661,4 +706,51 @@ test("a row that asks a question keeps its actions' room, and says so when the q
   const follows = /role="status">Given\.<span class="visually-hidden"> A question about their player name follows\.<\/span>/;
   assert.match(html({ kind: "allowlist", email: KID, edition: "java", name: "", problem: "" }, given), follows);
   assert.doesNotMatch(html(null, given), /A question about their player name follows/);
+});
+
+test("the row of a Member being removed says so in place of its boxes, and offers only Remove", async (t) => {
+  const card = await membersCard();
+  // The invite's line names the address the page is at.
+  Object.assign(globalThis, { window: { location: { origin: "https://lobby.example.com" } } });
+  t.after(() => Reflect.deleteProperty(globalThis, "window"));
+  const row = (kid: Partial<Member>, drawn?: Drawn) => {
+    const members = [member({ email: "owner@example.com", tools: ["lobby-admin"] }), member({ email: KID, tools: ["soccer", "foundry"], ...kid })];
+    return card({ you: "owner@example.com", members, sendsEmail: true }, drawn).split("<li ")[2];
+  };
+  const CONTROLS = { box: /type="checkbox"/, copy: />Copy invite/, email: />Email invite/, signOut: />Sign out everywhere/, remove: />Remove</ };
+  const controls = (html: string) => Object.entries(CONTROLS).filter(([, control]) => control.test(html)).map(([name]) => name);
+
+  // The same Member before the removal.
+  assert.deepEqual(controls(row({ devices: 0 })), ["box", "copy", "email", "remove"]);
+  assert.deepEqual(controls(row({ devices: 1 })), ["box", "signOut", "remove"]);
+  assert.doesNotMatch(row({}), /Being removed/);
+
+  const line = "Being removed. They can’t sign in. Press Remove again to finish.";
+  assert.equal(removingLine(member({ removing: true })), line);
+  const removing = row({ removing: true });
+  assert.deepEqual(controls(removing), ["remove"]);
+  assert.ok(removing.includes(`<p class="la-note">${line}</p>`), removing);
+
+  // A grant the page has no box for goes with the boxes.
+  assert.match(row({ tools: ["pinball"] }), /Also holds pinball/);
+  assert.doesNotMatch(row({ tools: ["pinball"], removing: true }), /Also holds/);
+
+  // Someone else is the group's writer as the site has it, which never names
+  // a Member being removed, so the question can only say "if".
+  const recap: Group = { name: "", members: [], writer: "ada@example.com", published: true, draft: true, revision: 1, campaign: null, campaigns: [] };
+  const asked = { asking: { kind: "remove", email: KID } as const, recap };
+  const conditional =
+    "If they’re the Foundry group’s writer, its draft is deleted and the group has no writer. If they published the card, it comes down.";
+  assert.ok(row({ removing: true }, asked).includes(conditional));
+  assert.ok(!row({}, asked).includes("Foundry group’s writer"));
+
+  // One who holds Lobby Admin is the Owner command's to finish.
+  const held = { tools: ["foundry", "lobby-admin"] };
+  const commandLine = "Being removed. They can’t sign in. Only the Owner command can finish removing them.";
+  assert.equal(removingLine(member({ ...held, removing: true })), commandLine);
+  assert.deepEqual(controls(row(held)), ["box", "copy", "email"]);
+  const deputy = row({ ...held, removing: true });
+  assert.deepEqual(controls(deputy), []);
+  assert.ok(deputy.includes(`<p class="la-note">${commandLine}</p>`), deputy);
+  assert.doesNotMatch(deputy, /Holds Lobby Admin/);
 });

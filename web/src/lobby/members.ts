@@ -15,6 +15,9 @@ export type Member = {
   // null when they aren't signed in anywhere.
   lastHere: Date | null;
   devices: number;
+  // Their removal stopped part way. They can't sign in, and all that is left
+  // to do is to finish it.
+  removing: boolean;
 };
 
 // sendsEmail: whether this site can email an invite, so the page offers to.
@@ -67,6 +70,13 @@ export const lobbyAdminLine = (self: boolean) =>
     ? "You hold Lobby Admin. Only the Owner command gives or takes it."
     : "Holds Lobby Admin. Only the Owner command gives or takes it, or removes them.";
 
+// The line in the row of a Member who is being removed, in place of their
+// boxes. It says who can finish the removal, as removable has it.
+export const removingLine = (m: Member): string =>
+  m.tools.includes(OWN_GRANT)
+    ? "Being removed. They can’t sign in. Only the Owner command can finish removing them."
+    : "Being removed. They can’t sign in. Press Remove again to finish.";
+
 // comesAlong is the Tool that a change to m's tool brings or leaves with it
 // (tools.ts, includes): one given with it that they didn't have, or one they
 // keep when it is taken. Undefined when there is none.
@@ -118,7 +128,7 @@ export function parseRoster(raw: unknown): Roster | null {
     if (members.some((m) => m.email === e.email)) continue;
     const tools = Array.isArray(e.tools) ? e.tools.filter((t): t is string => typeof t === "string") : [];
     const devices = typeof e.devices === "number" && e.devices > 0 ? Math.floor(e.devices) : 0;
-    members.push({ email: e.email, tools, addedAt: date(e.added_at), lastHere: date(e.last_here), devices });
+    members.push({ email: e.email, tools, addedAt: date(e.added_at), lastHere: date(e.last_here), devices, removing: e.removing === true });
   }
   const you = r.you;
   members.sort((a, b) => Number(b.email === you) - Number(a.email === you) || (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
@@ -166,28 +176,37 @@ export const normalEmail = (raw: string) => raw.trim().toLowerCase();
 export const isListed = (r: Roster, email: string) => r.members.some((m) => m.email === email);
 
 // removable says whether the page offers Remove for that row: someone else,
-// who doesn't hold Lobby Admin. Removing a Lobby Admin, or finishing that
-// removal, is the Owner command's alone, as the site's route says.
+// who doesn't hold Lobby Admin. One who is being removed keeps it, to finish.
+// Removing a Lobby Admin, or finishing that removal, is the Owner command's
+// alone, as the site's route says.
 export function removable(r: Roster, email: string): boolean {
   const m = r.members.find((m) => m.email === email);
   return !!m && m.email !== r.you && !m.tools.includes(OWN_GRANT);
 }
 
+// offersBoxes says whether that row has its boxes: anyone listed who isn't
+// being removed, whose access the site no longer changes.
+export function offersBoxes(r: Roster, email: string): boolean {
+  const m = r.members.find((m) => m.email === email);
+  return !!m && !m.removing;
+}
+
 // offersSignOut says whether that row has something to sign out: any device
 // for someone else, and another device on the asker's own row, which keeps
-// this one.
+// this one. A Member being removed is signed in nowhere that counts.
 export function offersSignOut(r: Roster, email: string): boolean {
   const m = r.members.find((m) => m.email === email);
-  return !!m && m.devices > (m.email === r.you ? 1 : 0);
+  return !!m && !m.removing && m.devices > (m.email === r.you ? 1 : 0);
 }
 
 // offersInvite says whether that row offers the invite again, to copy or to
 // email: someone else who is
 // signed in on no device, so the line to send may still be needed. The page
-// can't tell that they never signed in, only that they are not now.
+// can't tell that they never signed in, only that they are not now. A Member
+// being removed can't use one.
 export function offersInvite(r: Roster, email: string): boolean {
   const m = r.members.find((m) => m.email === email);
-  return !!m && m.email !== r.you && m.devices === 0;
+  return !!m && !m.removing && m.email !== r.you && m.devices === 0;
 }
 
 // The browser holds one selection, so at most one place says its invite line
@@ -209,18 +228,22 @@ export function selectedAfter(selected: string | null, place: string, step: Copy
 }
 
 // What a change's outcome says about a Member's row, as the list it answered
-// with had it: their Tools and devices, or null once they have no row.
-export type Seen = { tools: readonly string[]; devices: number } | null;
+// with had it: their Tools and devices and whether they are being removed, or
+// null once they have no row.
+export type Seen = { tools: readonly string[]; devices: number; removing: boolean } | null;
 
 export function seenIn(r: Roster, email: string): Seen {
   const m = r.members.find((m) => m.email === email);
-  return m ? { tools: m.tools, devices: m.devices } : null;
+  return m ? { tools: m.tools, devices: m.devices, removing: m.removing } : null;
 }
 
 const sameSeen = (a: Seen, b: Seen) =>
   a === null || b === null
     ? a === b
-    : a.devices === b.devices && a.tools.length === b.tools.length && a.tools.every((t) => b.tools.includes(t));
+    : a.removing === b.removing &&
+      a.devices === b.devices &&
+      a.tools.length === b.tools.length &&
+      a.tools.every((t) => b.tools.includes(t));
 
 // stillSaid keeps an outcome while a newer list still has that Member's row
 // as the change left it, so a read that finds nothing new leaves it where
