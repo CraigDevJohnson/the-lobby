@@ -147,6 +147,7 @@ test("a list that may be out of date holds every control that changes something"
       added: null,
       allowlist: false,
       selected: false,
+      result: { current: null },
       onDraft() {},
       onAdd: async () => false,
       onTyped() {},

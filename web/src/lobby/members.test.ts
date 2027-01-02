@@ -606,6 +606,7 @@ test("Invite a Member is drawn from the draft the page holds", async () => {
       added: null,
       allowlist: true,
       selected: false,
+      result: { current: null },
       onDraft() {},
       onAdd: async () => false,
       onTyped() {},
