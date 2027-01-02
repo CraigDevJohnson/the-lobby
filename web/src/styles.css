@@ -8944,6 +8944,12 @@ label.soccer-game {
     padding-inline: 0.5rem;
   }
 
+  /* Change access under the address: it keeps inside the card's narrower
+     padding, so its hover and focus marks don't cross the card's border. */
+  .la-member > .mcx-toggle {
+    margin-left: -0.5rem;
+  }
+
   .lobby-cabinet .lobby-collection {
     --collection-padding: 0.5rem;
   }

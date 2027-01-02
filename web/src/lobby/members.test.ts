@@ -328,7 +328,7 @@ test("a row's summary names what the Member can open, in the boxes' order, and l
   for (const [tools, line] of LINES) assert.equal(accessLine(member({ tools })), line);
 });
 
-const QUIET: RowNews = { pending: null, asking: null, said: null, selected: null };
+const QUIET: RowNews = { pending: null, invited: undefined, asking: null, said: null, selected: null };
 const NOBODY: ReadonlySet<string> = new Set();
 
 test("a row is closed until the Owner opens it or it has something to say, and can't close while it asks or its own change is on its way", () => {
@@ -359,6 +359,10 @@ test("a row is closed until the Owner opens it or it has something to say, and c
     { said: { email: other } },
     { selected: other },
     { selected: ADDED },
+    // Invite a Member's own changes: an add, and an invite emailed from the
+    // add's result while it shows this Member's invite.
+    { pending: { kind: "add", email: KID } },
+    { pending: { kind: "invite", email: KID }, invited: KID },
   ];
   for (const news of elsewhere) {
     assert.equal(state(news), "closed");
@@ -376,6 +380,10 @@ test("a row that something opened stays open after that ends, until the Owner cl
     assert.equal(rowState("owner@example.com", after, QUIET), "closed");
   }
   assert.equal(openedBy(NOBODY, roster, QUIET), NOBODY);
+  // An invite emailed from the add's result opens no row, then or after.
+  assert.equal(openedBy(NOBODY, roster, { ...QUIET, pending: { kind: "invite", email: KID }, invited: KID }), NOBODY);
+  // Emailed from their row while the result shows someone else's invite, it does.
+  assert.equal(rowState(KID, NOBODY, { ...QUIET, pending: { kind: "invite", email: KID }, invited: "ada@example.com" }), "locked");
 
   // Invited again after they were removed, or while that removal is being
   // finished, they come back closed.
