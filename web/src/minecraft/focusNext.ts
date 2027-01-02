@@ -11,21 +11,34 @@ export function scrollToShow(starts: number[], end: number, view: { top: number;
 
 const px = (length: string) => parseFloat(length) || 0;
 
+// ROOM is the scroll margin the stylesheet gives Minecraft Admin's questions,
+// in rem, for a box that has none there.
+export const ROOM = 0.75;
+
+// showWhole brings all of box into the window in one jump, never a glide,
+// clear of the page's scroll padding, the box's scroll margin and room rem
+// more. It starts from the first of starts that still fits with the box's
+// end (scrollToShow). A box taller than the window shows from the top of
+// tall.
+export function showWhole(box: Element, room = 0, starts: Element[] = [], tall: Element = box) {
+  const { top, bottom } = box.getBoundingClientRect();
+  const root = document.documentElement;
+  const padding = getComputedStyle(root);
+  const margin = getComputedStyle(box);
+  const gap = room * px(padding.fontSize);
+  const by = scrollToShow([...starts.map((el) => el.getBoundingClientRect().top), top], bottom, {
+    top: px(padding.scrollPaddingTop) + px(margin.scrollMarginTop) + gap,
+    bottom: root.clientHeight - px(padding.scrollPaddingBottom) - px(margin.scrollMarginBottom) - gap,
+  });
+  if (by === null) tall.scrollIntoView({ block: "start", behavior: "instant" });
+  else if (by) window.scrollBy({ top: by, behavior: "instant" });
+}
+
 export function focusAction(target: HTMLElement) {
   target.focus({ preventScroll: true });
   const action = target.closest(".mcg-ask, .mcg-actions, .mcx-restore, .mcx-record") ?? target;
   const context = target.closest(".mcg-form, .mcx-backup");
-  const starts = context ? [context, ...context.querySelectorAll(".mcg-field")] : [];
-  const { top, bottom } = action.getBoundingClientRect();
-  const root = document.documentElement;
-  const padding = getComputedStyle(root);
-  const margin = getComputedStyle(action);
-  const by = scrollToShow([...starts.map((el) => el.getBoundingClientRect().top), top], bottom, {
-    top: px(padding.scrollPaddingTop) + px(margin.scrollMarginTop),
-    bottom: root.clientHeight - px(padding.scrollPaddingBottom) - px(margin.scrollMarginBottom),
-  });
-  if (by === null) target.scrollIntoView({ block: "start" });
-  else if (by) window.scrollBy(0, by);
+  showWhole(action, 0, context ? [context, ...context.querySelectorAll(".mcg-field")] : [], target);
 }
 
 // useFocusNext moves focus in the commit that renders the change it was

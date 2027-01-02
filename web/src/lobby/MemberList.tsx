@@ -1,7 +1,7 @@
 import { AdminIcon } from "../AdminIcon";
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
-import { register, useFocusNext } from "../minecraft/focusNext";
+import { register, ROOM, showWhole, useFocusNext } from "../minecraft/focusNext";
 import { Confirm } from "../Confirm";
 import { TOOLS } from "../tools";
 import {
@@ -115,6 +115,14 @@ export function Members({
   const boxes = useRef(new Map<string, HTMLInputElement>());
   const focusNext = useFocusNext();
   const asker = (a: Asks) => `${a.kind} ${a.email}`;
+
+  // A question comes into view whole as it opens, its answers or its fields
+  // and buttons included. Focus brings in only the line it lands on, and the
+  // player's question takes no focus. It runs after the focus above has moved.
+  const open = asking && `${asking.kind} ${asking.email}`;
+  useLayoutEffect(() => {
+    if (open && questionRef.current) showWhole(questionRef.current, ROOM);
+  }, [open, questionRef]);
 
   // Remove and the sign-outs ask first, and the question takes focus; the
   // safe answer, or Escape, puts it back on the button that asked. A question

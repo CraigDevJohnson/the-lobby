@@ -1,6 +1,7 @@
 import { AdminIcon } from "../AdminIcon";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
+import { ROOM, showWhole } from "../minecraft/focusNext";
 import { emailProblem, MINECRAFT, type CopyStep, type Roster, type Waiting } from "./members";
 import { withIncluded } from "../tools";
 import { CopyInvite, EmailInvite } from "./CopyInvite";
@@ -53,10 +54,19 @@ export function Invite({
   const field = useId();
   const addressField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  const result = useRef<HTMLDivElement>(null);
   const adding = pending?.kind === "add";
   // The player is asked for, and sent, only while Minecraft is ticked.
   const asking = allowlist && tools.includes(MINECRAFT);
   const row = added?.listed ? rowOf(roster, added.listed) : undefined;
+
+  // A new Member's row opens over the form while the cards stack, and pushes
+  // the result down the page. So the result of an add that worked comes into
+  // view whole, with its invite and Copy invite. Focus stays on Add Member.
+  const invite = added?.invite;
+  useLayoutEffect(() => {
+    if (invite && result.current) showWhole(result.current, ROOM);
+  }, [invite]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,7 +162,7 @@ export function Invite({
       </form>
       {/* Only the outcomes are read out; the invite itself is read where it
           stands, after "Send them this:". */}
-      <div className="la-added">
+      <div ref={result} className="la-added">
         <p role="status">
           {added?.text}
           {row && (
