@@ -4,6 +4,7 @@
 // has it, so the page shows what was saved rather than what was asked.
 import { pageRead } from "../pageReads.ts";
 import type { Edition, Player } from "../minecraft/adminTools";
+import { listOf } from "../recapGroup/group.ts";
 import { shortDate } from "../shortDate.ts";
 import { TOOLS, type ToolEntry } from "../tools.ts";
 
@@ -61,6 +62,16 @@ export function toolGroups(tools: readonly ToolEntry[]): ToolGroup[] {
     { title: "Cabinets", tools: choices.filter((t) => t.kind === "cabinet") },
     { title: "Admin access", tools: choices.filter((t) => t.kind === "admin") },
   ].filter((g) => g.tools.length > 0);
+}
+
+// What a Member can open, in their row: the boxes' groups, order and names,
+// with Lobby Admin left to its own line (lobbyAdminLine).
+export function accessLine(m: Member): string {
+  const lines = toolGroups(TOOLS).map((g) => {
+    const held = g.tools.filter((t) => m.tools.includes(t.id)).map((t) => t.name);
+    return held.length > 0 ? `${g.title}: ${listOf(held)}.` : g.title === "Cabinets" ? "No Cabinets." : "";
+  });
+  return lines.filter(Boolean).join(" ");
 }
 
 // The line in the row of a Member who holds Lobby Admin, in place of a box
@@ -224,6 +235,34 @@ export function selectedAfter(selected: string | null, place: string, step: Copy
   if (step === "failed") return place;
   if (step === "copied" || selected === place) return null;
   return selected;
+}
+
+// What the page says and asks of its rows, each about the Member it names.
+export type RowNews = {
+  pending: Waiting | null;
+  asking: { email: string } | null;
+  said: { email: string } | null;
+  // The place whose invite line is selected (selectedAfter).
+  selected: string | null;
+};
+
+// Whether a row shows its boxes and actions. locked: open, and Change access
+// can't close it while the row asks or a change of its own is on its way.
+export type RowState = "closed" | "open" | "locked";
+
+// rowState is the state of the row of a Member with boxes. opened holds the
+// rows that stay open until the Owner closes them (openedBy).
+export function rowState(email: string, opened: ReadonlySet<string>, { pending, asking, said, selected }: RowNews): RowState {
+  if (asking?.email === email || (pending && "email" in pending && pending.email === email)) return "locked";
+  return opened.has(email) || said?.email === email || selected === email ? "open" : "closed";
+}
+
+// openedBy adds to opened every row that news opens, so a row stays open
+// after its question, its change or its words have gone, and drops those with
+// no boxes any more. It is opened itself when nothing changes.
+export function openedBy(opened: ReadonlySet<string>, r: Roster, news: RowNews): ReadonlySet<string> {
+  const now = r.members.map((m) => m.email).filter((email) => offersBoxes(r, email) && rowState(email, opened, news) !== "closed");
+  return now.length === opened.size && now.every((email) => opened.has(email)) ? opened : new Set(now);
 }
 
 // What a change's outcome says about a Member's row, as the list it answered

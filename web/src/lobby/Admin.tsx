@@ -164,16 +164,18 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   // it replaces what was pressed (focus), and under the list, where the row
   // it was about has gone. Otherwise focus stays, unless what had it went
   // with the render, or is a row's action that a question has just hidden:
-  // then it goes to the problem's title or the page's, whichever is there.
+  // then it goes to the problem's title, to the address line of the row it
+  // was in, or to the page's title, whichever is there first.
   const land = useCallback(
     (outcome?: { email: string; focus: boolean }) => {
       const had = document.activeElement;
+      const home = had?.closest(".la-member")?.querySelector<HTMLElement>(".mcx-name");
       focusNext(() => {
         const row = outcome && rowLines.current.get(outcome.email);
         const line = outcome && (row ? (outcome.focus ? row : null) : listLine.current);
         if (line) return line;
         const lost = had instanceof HTMLElement && had !== document.body && (!had.isConnected || !!had.closest("[data-asking]"));
-        return lost ? (problemTitle.current ?? title.current) : null;
+        return lost ? (problemTitle.current ?? (home?.isConnected ? home : title.current)) : null;
       });
     },
     [focusNext],
@@ -618,6 +620,13 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
   if (!hasPlace) setSelected(null);
   const copying = (place: string, step: CopyStep) => setSelected((s) => selectedAfter(s, place, step));
 
+  // Closing a Member's row ends what it said, which would open it again.
+  // Words that still wait for a list (shownOver) weren't said yet, so they stay.
+  const closed = (email: string) => {
+    if (shownOver(viewNow.current, saying.current)?.email === email) setSaid(null);
+    setSelected((s) => (s === email ? null : s));
+  };
+
   const member = view.kind === "checking" ? signedIn : view.kind !== "signed-out";
   // The lead says what the page is for, to the Owner and to a Visitor about
   // to sign in; a problem says what's wrong instead.
@@ -727,6 +736,7 @@ export function LobbyAdmin({ signedIn }: { signedIn: boolean }) {
               onAllowlist={(m, player) => void putOnAllowlist(m, player)}
               onEmail={(email) => void emailAgain(email)}
               onCopy={copying}
+              onClose={closed}
             />
             <div className="la-side">
               <Invite

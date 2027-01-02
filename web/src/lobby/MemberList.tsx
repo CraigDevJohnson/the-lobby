@@ -1,10 +1,12 @@
 import { AdminIcon } from "../AdminIcon";
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { DisclosureMark } from "../minecraft/AdminSection";
 import { nameProblem, type Edition, type Player } from "../minecraft/adminTools";
 import { register, useFocusNext } from "../minecraft/focusNext";
 import { Confirm } from "../Confirm";
 import { TOOLS } from "../tools";
 import {
+  accessLine,
   addedLine,
   inviteText,
   isListed,
@@ -14,17 +16,20 @@ import {
   offersBoxes,
   offersInvite,
   offersSignOut,
+  openedBy,
   otherGrants,
   OWN_GRANT,
   removable,
   QUESTION_FOLLOWS,
   removeQuestion,
   removingLine,
+  rowState,
   rowsOf,
   signOutAsk,
   type CopyStep,
   type Member,
   type Roster,
+  type RowState,
   type Seen,
   type Waiting,
 } from "./members";
@@ -78,6 +83,7 @@ export function Members({
   onAllowlist,
   onEmail,
   onCopy,
+  onClose,
 }: {
   roster: Roster;
   now: Date;
@@ -110,8 +116,15 @@ export function Members({
   onAllowlist: (m: Member, p: Player) => void;
   onEmail: (email: string) => void;
   onCopy: (email: string, step: CopyStep) => void;
+  // Change access closed this Member's row, so what it said ends.
+  onClose: (email: string) => void;
 }) {
   const busy = pending !== null || undefined;
+  // The Members whose rows stay open until Change access closes them.
+  const news = { pending, asking, said, selected };
+  const [held, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const opened = openedBy(held, roster, news);
+  if (opened !== held) setOpened(opened);
   const questionLine = useRef<HTMLParagraphElement>(null);
   // The Remove and sign-out buttons, by the question each asks.
   const askers = useRef(new Map<string, HTMLButtonElement>());
@@ -152,6 +165,16 @@ export function Members({
   const keep = (a: Asks, i: number) => putBack(askers.current, asker(a), i);
   const backToBox = (tool: string, email: string, i: number) => putBack(boxes.current, boxOf(tool, email), i);
 
+  // Change access keeps focus, which Safari doesn't give a button that is
+  // clicked, and the controls that go with the row's may have had it.
+  const change = (email: string, state: RowState, button: HTMLButtonElement) => {
+    if (state === "locked") return;
+    button.focus({ preventScroll: true });
+    if (state === "closed") return setOpened(new Set([...opened, email]));
+    setOpened(new Set([...opened].filter((each) => each !== email)));
+    onClose(email);
+  };
+
   const onEscape = (close: () => void) => (e: KeyboardEvent) => {
     if (e.key !== "Escape" || pending) return;
     e.preventDefault();
@@ -186,12 +209,14 @@ export function Members({
             const canSignOut = offersSignOut(roster, m.email);
             const canRemove = removable(roster, m.email);
             const canInvite = m.email !== invited && offersInvite(roster, m.email);
-            const hasBoxes = offersBoxes(roster, m.email);
+            // A Member being removed has no boxes, so nothing to open.
+            const state = offersBoxes(roster, m.email) ? rowState(m.email, opened, news) : null;
+            const open = state !== null && state !== "closed";
             const here = said?.email === m.email ? said : null;
             const follows = here?.asks && question?.kind === "allowlist" && <span className="visually-hidden"> {QUESTION_FOLLOWS}</span>;
-            // The row's plain actions come right after who it is, as they sit
-            // beside it; the question one of them asks, and what the last
-            // change did, come after the Tools, where they show.
+            // In the order on screen: who it is and what they can open, Change
+            // access, what that opens, then the question the row asks and what
+            // the last change did.
             return (
               <li key={m.email} className="mcx-item la-member" aria-labelledby={rowId(i)}>
                 <div className="la-who">
@@ -208,12 +233,60 @@ export function Members({
                     {added && `${added} · `}
                     {lastHereLine(m, now)}
                   </p>
+                  {state ? (
+                    <>
+                      <p className="la-note">{accessLine(m)}</p>
+                      {m.tools.includes(OWN_GRANT) && <p className="la-note">{lobbyAdminLine(self)}</p>}
+                      {recap?.writer === m.email && <p className="la-note">{writerLine(self)}</p>}
+                      {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
+                    </>
+                  ) : (
+                    <p className="la-note">{removingLine(m)}</p>
+                  )}
                 </div>
 
-                {/* While the row asks, its actions are unseen and out of
-                    reach. Beside the address they keep their room, so nothing
-                    under them moves. */}
-                {(canSignOut || canRemove) && (
+                {state && (
+                  <button
+                    className="mcx-toggle"
+                    type="button"
+                    aria-expanded={open}
+                    aria-disabled={state === "locked" || undefined}
+                    onClick={(e) => change(m.email, state, e.currentTarget)}
+                  >
+                    <DisclosureMark />
+                    Change access<span className="visually-hidden"> for {m.email}</span>
+                  </button>
+                )}
+
+                {open && (
+                  <div className="la-tools">
+                    <ToolBoxes
+                      who={m.email}
+                      checked={(tool) => (granting?.tool === tool ? granting.granted : m.tools.includes(tool))}
+                      busy={pending !== null}
+                      sending={granting?.tool ?? looking?.tool}
+                      onToggle={(tool, on) => void toggle(m, tool, on)}
+                      box={(tool) => register(boxes.current, boxOf(tool, m.email))}
+                    />
+                  </div>
+                )}
+
+                {open && canInvite && (
+                  <CopyInvite
+                    text={inviteText(window.location.origin, m.email)}
+                    who={m.email}
+                    list={rowsOf(roster)}
+                    selected={selected === m.email}
+                    onCopy={(step) => onCopy(m.email, step)}
+                    box={register(inviters, m.email)}
+                  >
+                    {roster.sendsEmail && <EmailInvite who={m.email} pending={pending} onEmail={onEmail} />}
+                  </CopyInvite>
+                )}
+
+                {/* While the row asks, its actions are there for focus to go
+                    back to, unseen and out of reach. */}
+                {(open || !state) && (canSignOut || canRemove) && (
                   <div className="la-acts" data-asking={question ? true : undefined}>
                     {canSignOut && (
                       <button
@@ -241,39 +314,6 @@ export function Members({
                     )}
                   </div>
                 )}
-
-                {canInvite && (
-                  <CopyInvite
-                    text={inviteText(window.location.origin, m.email)}
-                    who={m.email}
-                    list={rowsOf(roster)}
-                    selected={selected === m.email}
-                    onCopy={(step) => onCopy(m.email, step)}
-                    box={register(inviters, m.email)}
-                  >
-                    {roster.sendsEmail && <EmailInvite who={m.email} pending={pending} onEmail={onEmail} />}
-                  </CopyInvite>
-                )}
-
-                <div className="la-tools">
-                  {hasBoxes ? (
-                    <>
-                      <ToolBoxes
-                        who={m.email}
-                        checked={(tool) => (granting?.tool === tool ? granting.granted : m.tools.includes(tool))}
-                        busy={pending !== null}
-                        sending={granting?.tool ?? looking?.tool}
-                        onToggle={(tool, on) => void toggle(m, tool, on)}
-                        box={(tool) => register(boxes.current, boxOf(tool, m.email))}
-                      />
-                      {m.tools.includes(OWN_GRANT) && <p className="la-note">{lobbyAdminLine(self)}</p>}
-                      {recap?.writer === m.email && <p className="la-note">{writerLine(self)}</p>}
-                      {extra.length > 0 && <p className="la-note">Also holds {extra.join(", ")}, which this page doesn’t offer.</p>}
-                    </>
-                  ) : (
-                    <p className="la-note">{removingLine(m)}</p>
-                  )}
-                </div>
 
                 {/* The site never names a Member being removed as the recap's
                     writer, so the page can't tell what finishing their removal
