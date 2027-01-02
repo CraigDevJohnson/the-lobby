@@ -47,6 +47,8 @@ func (m *Memory) GetMember(_ context.Context, email string) (Member, error) {
 	case m.removing[email]:
 		return Member{}, ErrRemoving
 	}
+	// Not marked, whatever a write was given.
+	mem.Removing = false
 	return mem, nil
 }
 
@@ -364,6 +366,7 @@ func (m *Memory) ListMembers(_ context.Context) ([]Member, error) {
 	defer m.mu.Unlock()
 	out := make([]Member, 0, len(m.members))
 	for _, mem := range m.members {
+		mem.Removing = m.removing[mem.Email]
 		out = append(out, mem)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Email < out[j].Email })

@@ -519,7 +519,7 @@ func (d *Dynamo) ListMembers(ctx context.Context) ([]Member, error) {
 		}
 		for _, it := range items {
 			added, _ := time.Parse(time.RFC3339, it.AddedAt)
-			out = append(out, Member{Email: it.Email, Tools: it.Tools, AddedAt: added, Generation: it.Generation})
+			out = append(out, Member{Email: it.Email, Tools: it.Tools, AddedAt: added, Generation: it.Generation, Removing: it.Removing})
 		}
 	}
 	return out, nil

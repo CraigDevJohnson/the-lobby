@@ -83,6 +83,10 @@ type Member struct {
 	Tools      []string
 	AddedAt    time.Time
 	Generation string
+	// Removing says that DeleteMember has marked the record and not deleted
+	// it yet. Only ListMembers sets it, since GetMember answers ErrRemoving
+	// for such a record, and no write reads it.
+	Removing bool
 }
 
 type Session struct {
@@ -405,8 +409,8 @@ type Store interface {
 	// ErrMarkUnconfirmed: the record may or may not be marked, and nothing
 	// after it is tried.
 	DeleteMember(ctx context.Context, email string, unless ...string) error
-	// ListMembers is every Member record, one being removed included, so the
-	// Owner still sees it and can remove it again.
+	// ListMembers is every Member record, one being removed included and
+	// marked Removing, so the Owner still sees it and can remove it again.
 	ListMembers(ctx context.Context) ([]Member, error)
 	GetSession(ctx context.Context, id string) (Session, error)
 	PutSession(ctx context.Context, s Session) error
