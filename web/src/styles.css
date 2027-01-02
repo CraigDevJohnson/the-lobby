@@ -950,9 +950,11 @@ a:hover {
     display: none;
   }
 
+  /* In px, so larger text doesn't round a 44px button into a pill. */
   .lobby-lights {
     margin-right: 0;
     padding-block: 0;
+    border-radius: 12px;
   }
 
   :is(.lobby-header, .page-header) .signout {
@@ -963,8 +965,9 @@ a:hover {
     font: 600 0.9375rem/1.5 var(--font-body);
   }
 
-  /* Sign out reads as the links beside it do. */
-  :is(.lobby-header, .page-header) .signout .quiet-button {
+  /* Sign out reads as the links beside it do. `button` puts these two rules
+     ahead of The VIP Lobby's own Sign out, wherever that is written. */
+  :is(.lobby-header, .page-header) .signout button.quiet-button {
     min-width: 44px;
     padding: 0;
     border: 0;
@@ -976,7 +979,7 @@ a:hover {
     text-underline-offset: 0.22em;
   }
 
-  :is(.lobby-header, .page-header) .signout .quiet-button:hover {
+  :is(.lobby-header, .page-header) .signout button.quiet-button:hover {
     background: none;
     text-decoration-thickness: 0.14em;
   }
